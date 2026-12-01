@@ -57,6 +57,11 @@ program.command('start').description('启动服务').option('--local', '仅启�
     if (options.worker) { cfg.role = 'worker'; cfg.discord.enabled = false; }
     if (options.local) cfg.discord.enabled = false;
     if (!options.daemon) { await startApp(cfg); return; }
+    const installed = readService(cfg.dataDir);
+    if (installed) {
+      if (options.worker || options.local && !installed.local) throw new Error('已安装的服务使用保存的运行模式，请重新安装服务来更改模式。');
+      const manager = new ServiceManager(); await manager.start(installed); print(await manager.status(installed)); return;
+    }
     let active = false;
     try { await call(cfg.dataDir, 'status'); active = true; } catch { /* Start only when there is no service. */ }
     if (active) throw new Error('该状态目录的 CodeOrbit 服务已经运行。');

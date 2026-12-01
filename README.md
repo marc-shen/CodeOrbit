@@ -78,7 +78,7 @@ Linux 服务器若需退出登录后继续运行、开机自动启动用户服�
 sudo loginctl enable-linger 用户名
 ```
 
-正常使用 `service start/stop/restart` 管理已安装的服务。`start --daemon` 是独立的手动后台方式，两种方式共用同一状态目录锁，不会同时运行两个实例。[Apple launchd 文档](https://developer.apple.com/library/archive/documentation/MacOSX/Conceptual/BPSystemStartup/Chapters/CreatingLaunchdJobs.html) · [systemd 服务文档](https://www.freedesktop.org/software/systemd/man/latest/systemd.service.html)
+正常使用 `service start/stop/restart` 管理已安装的服务。尚未安装服务时，`start --daemon` 是手动后台方式；安装后，同一命令会转交系统服务启动，`stop` 正常退出也不会触发异常重启。两种方式共用同一状态目录锁，不会同时运行两个实例。[Apple launchd 文档](https://developer.apple.com/library/archive/documentation/MacOSX/Conceptual/BPSystemStartup/Chapters/CreatingLaunchdJobs.html) · [systemd 服务文档](https://www.freedesktop.org/software/systemd/man/latest/systemd.service.html)
 
 ## 在 Discord 使用
 

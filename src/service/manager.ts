@@ -55,7 +55,7 @@ StartLimitIntervalSec=0
 
 [Service]
 Type=exec
-WorkingDirectory=${unit(s.cwd)}
+WorkingDirectory=${s.cwd.replaceAll('%', '%%')}
 ExecStart=${[s.node, ...args(s)].map(a => unit(a, true)).join(' ')}
 Environment=${unit('PATH=' + s.searchPath)}
 Environment=${unit('CODEORBIT_MANAGED_SERVICE=' + s.id)}
@@ -144,7 +144,11 @@ export class ServiceManager {
     writePrivate(s.file, renderService(s));
     try {
       if (s.platform === 'darwin') await this.run('plutil', ['-lint', s.file]);
-      else { await this.run('systemctl', ['--user', 'daemon-reload']); await this.run('systemctl', ['--user', 'enable', unitName(s)]); }
+      else {
+        await this.run('systemd-analyze', ['--user', 'verify', s.file]);
+        await this.run('systemctl', ['--user', 'daemon-reload']);
+        await this.run('systemctl', ['--user', 'enable', unitName(s)]);
+      }
       writePrivate(serviceRecordPath(s.dataDir), JSON.stringify(s, null, 2) + '\n');
     } catch (error) {
       if (previousFile !== undefined) writePrivate(s.file, previousFile); else unlinkSync(s.file);
@@ -197,7 +201,10 @@ export class ServiceManager {
     const health = await serviceHealth(s.dataDir);
     if (health && health.managedService !== s.id) throw new Error('当前运行的是手动后台进程，请用 codeorbit stop 关闭，或用 service start 在空闲时接管。');
     if (s.platform === 'darwin') { if (await this.loaded(s)) await this.run('launchctl', ['bootout', target(s)]); }
-    else await this.run('systemctl', ['--user', 'stop', unitName(s)]);
+    else {
+      const load = await this.run('systemctl', ['--user', 'show', '--property=LoadState', '--value', unitName(s)]);
+      if (load.stdout.trim() !== 'not-found') await this.run('systemctl', ['--user', 'stop', unitName(s)]);
+    }
     await this.waitStopped(s);
   }
   async uninstall(s: ServiceSpec): Promise<void> {

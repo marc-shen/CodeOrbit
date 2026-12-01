@@ -21,6 +21,9 @@ try{
   const job=await call(dataDir,'sh',{path:root,command:'printf SERVICE_OK'});
   await wait(async()=>{const r=await call(dataDir,'run',{run:job.id});return r.state==='succeeded'&&!r.holdsSlot;});
   assert.equal((await call(dataDir,'run',{run:job.id})).output,'SERVICE_OK');
+  await run('stop');await wait(async()=>!await serviceHealth(dataDir));
+  await new Promise(r=>setTimeout(r,5500));assert.equal(await serviceHealth(dataDir),undefined,'A normal stop must not restart');
+  await run('start','--daemon');assert((await run('service','status')).managed);
   const before=await serviceHealth(dataDir);assert(before?.managedService);process.kill(before.pid,'SIGKILL');
   await wait(async()=>{const after=await serviceHealth(dataDir);return after?.managedService===before.managedService&&after.pid!==before.pid;});
   await run('service','restart');assert((await run('service','status')).managed);
@@ -31,6 +34,11 @@ try{
   assert(!existsSync(spec.file));assert(!existsSync(join(dataDir,'service.json')));assert(existsSync(join(dataDir,'state.sqlite')));
   console.log(JSON.stringify({passed:true,platform:process.platform,install:true,shell:true,crashRestart:true,restart:true,stop:true,uninstall:true,dataPreserved:true}));
 }catch(error){
+  process.stderr.write(String(error.stderr ?? error.message)+'\n');
+  if(process.platform==='linux'&&existsSync(join(dataDir,'service.json'))){
+    const spec=JSON.parse(readFileSync(join(dataDir,'service.json'),'utf8'));
+    const journal=await promisify(execFile)('journalctl',['--user','-u',spec.id+'.service','--no-pager','-n','60']).catch(e=>({stdout:e.stdout??'',stderr:e.stderr??''}));process.stderr.write(journal.stdout+journal.stderr);
+  }
   const log=join(dataDir,'service.log');if(existsSync(log))process.stderr.write(readFileSync(log,'utf8').slice(-8000));
   throw error;
 }finally{

@@ -4,7 +4,7 @@ import { sleep } from '../core/util.js';
 
 const execute = promisify(execFile);
 export async function processIdentity(pid: number): Promise<string | undefined> {
-  try { return (await execute('ps', ['-p', String(pid), '-o', 'lstart=', '-o', 'command='])).stdout.trim() || undefined; }
+  try { return (await execute('ps', ['-p', String(pid), '-o', 'lstart=', '-o', 'command='], {env: {...process.env, LC_ALL: 'C'}})).stdout.trim() || undefined; }
   catch { return undefined; }
 }
 

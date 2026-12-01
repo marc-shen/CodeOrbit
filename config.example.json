@@ -1,0 +1,33 @@
+{
+  "deviceName": "mac",
+  "discord": {
+    "enabled": true,
+    "applicationId": "YOUR_APPLICATION_ID",
+    "guildIds": [
+      "YOUR_SERVER_ID"
+    ],
+    "allowedUserIds": [
+      "YOUR_USER_ID"
+    ]
+  },
+  "maxConcurrentRuns": 4,
+  "parallelLimit": 2,
+  "shell": "/bin/sh",
+  "cancelGraceMs": 5000,
+  "maxOutputChars": 200000,
+  "maxLogBytes": 16777216,
+  "logRetentionDays": 14,
+  "codex": {
+    "command": "codex",
+    "args": [],
+    "config": {}
+  },
+  "opencode": {
+    "command": "opencode",
+    "args": []
+  },
+  "claude": {
+    "command": "claude",
+    "permissionMode": "default"
+  }
+}

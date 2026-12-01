@@ -1,0 +1,54 @@
+{
+  "name": "codeorbit",
+  "version": "0.1.0",
+  "description": "Operate coding agents from Discord with independent macOS and Linux gateways",
+  "type": "module",
+  "private": true,
+  "bin": {
+    "codeorbit": "dist/cli/index.js"
+  },
+  "engines": {
+    "node": ">=24.17.0"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "dev": "tsx src/cli/index.ts start",
+    "start": "node dist/cli/index.js start",
+    "pretest": "npm run build",
+    "test": "tsx --test tests/*.test.ts",
+    "check": "npm run typecheck && npm test",
+    "smoke:native": "tsx scripts/smoke-native.ts",
+    "smoke:discord": "tsx scripts/smoke-discord.ts",
+    "smoke:display": "tsx scripts/smoke-display.ts",
+    "smoke:controls": "tsx scripts/smoke-controls.ts",
+    "smoke:hosts": "tsx scripts/smoke-hosts.ts",
+    "smoke:discord-hosts": "tsx scripts/smoke-discord-hosts.ts",
+    "smoke:discord-controls": "tsx scripts/smoke-discord-controls.ts",
+    "smoke:codex-resume": "tsx scripts/smoke-codex-resume.ts",
+    "smoke:permissions": "tsx scripts/smoke-permissions.ts",
+    "smoke:files": "tsx scripts/smoke-files.ts",
+    "check:publication": "node scripts/check-publication.mjs",
+    "smoke:service": "node scripts/smoke-service.mjs"
+  },
+  "dependencies": {
+    "@anthropic-ai/claude-agent-sdk": "0.3.333",
+    "commander": "15.1.0",
+    "discord.js": "14.28.1",
+    "dotenv": "18.0.10",
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "@types/node": "26.6.11",
+    "tsx": "4.23.15",
+    "typescript": "7.0.2"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/marc-shen/CodeOrbit.git"
+  },
+  "bugs": {
+    "url": "https://github.com/marc-shen/CodeOrbit/issues"
+  },
+  "homepage": "https://github.com/marc-shen/CodeOrbit#readme"
+}

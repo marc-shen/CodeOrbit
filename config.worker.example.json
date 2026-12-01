@@ -1,0 +1,16 @@
+{
+  "role": "worker",
+  "maxConcurrentRuns": 4,
+  "parallelLimit": 2,
+  "shell": "/bin/sh",
+  "codex": {
+    "command": "codex"
+  },
+  "opencode": {
+    "command": "opencode"
+  },
+  "claude": {
+    "command": "claude",
+    "permissionMode": "default"
+  }
+}

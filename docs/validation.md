@@ -1,0 +1,28 @@
+# 验证说明
+
+`npm run check` 执行类型检查、构建和自动化测试。测试使用临时目录、独立数据库和模拟 agent，默认不访问真实 Discord 或模型服务。
+
+## 自动化覆盖
+
+- 多设备频道归属、必须声明设备的绑定、普通消息和回复路由、未绑定频道静默。
+- 会话恢复、同一原生会话的所有权、模型、用量、内部命令和三种权限模式。
+- 持久队列、目录并发、取消、进程恢复、提交去重和不确定投递处理。
+- Markdown 展示、任务状态、完成通知、附件快照、文件边界和撤回。
+- 旧 SSH worker 的兼容性、迁移时保留会话、任务和消息关联。
+
+## 可选在线验证
+
+以下脚本会使用真实 Discord、agent 账号或目标机器。只在自己获准的测试频道中运行；不要提交产生的凭据、数据库、日志和测试附件。
+
+```sh
+npm run smoke:native -- --allow-model
+npm run smoke:permissions -- --allow-model
+npm run smoke:files -- CHANNEL_ID --allow-send --allow-model
+node scripts/smoke-direct-gateway.mjs --data-dir ~/.codeorbit --channel CHANNEL_ID --allow-send --allow-model
+```
+
+直接网关脚本验证本机 shell、真实 Discord 附件及可选 Codex 回复；结束后撤回测试消息、清理临时文件并恢复默认会话。
+
+项目曾在两台 macOS 设备上使用同一个 Bot Token 验证直接事件接收，并在其中一台网关停止时，由另一台独立完成 shell、文件回传和真实 Codex 对话。两个设备均拒绝另一设备频道的任务。真实 slash 点击需要 Discord 用户客户端；入站筛选由自动化事件测试覆盖，不将模拟交互宣称为用户真实点击。
+
+Claude 和 OpenCode 的协议适配、权限与文件处理有自动化覆盖；上述真实 Codex 测试不代表两个后端已逐项完成同等的在线模型验证。

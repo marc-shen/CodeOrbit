@@ -30,10 +30,12 @@ Claude 和 OpenCode 的协议适配、权限与文件处理有自动化覆盖；
 
 ## 跨平台与服务验证
 
-[GitHub Actions 验证结果](https://github.com/marc-shen/CodeOrbit/actions/runs/46693304557)：Ubuntu 与 macOS，分别使用 Node.js 24.17.0、26.13.0，四个组合全部通过。每组执行构建、类型检查、82 项测试、发布内容扫描和真实服务生命周期 smoke。
+[附件接收版本的 GitHub Actions 验证结果](https://github.com/marc-shen/CodeOrbit/actions/runs/46804354710)：Ubuntu 与 macOS，分别使用 Node.js 24.17.0、26.13.0，四个组合全部通过。每组执行构建、类型检查、91 项测试、发布内容扫描和真实服务生命周期 smoke。
 
 真实服务验证覆盖 launchd / systemd 用户服务安装、本机 shell、异常退出后自动重启、正常 stop 后保持停止、兼容 start --daemon 转交系统服务、显式 restart、卸载以及数据保留。测试使用隔离状态目录和空环境文件，不连接 Discord，也不调用模型。包含空格、百分号、美元符号和长状态路径的场景已覆盖。
 
 另在已有 macOS 网关上完成空闲手动进程到 launchd 的切换，并使用真实 Discord 测试频道验证 shell、中文文件附件和独立只读 Codex 回复。测试结束后撤回消息、删除临时文件并恢复原默认会话。此在线验证不作为 CI 的凭据或数据来源。
+
+附件接收版本已在已有 launchd 网关上验证真实 Discord CDN 下载、原始文件保存及独立只读 Codex 读取文件后回传正确内容。部署脚本对已安装服务使用管理器的 restart，避免应用锁已释放、旧进程尚未退出时直接 kickstart 的竞态；服务 smoke 也覆盖空闲重启。
 
 发布检查扫描 git 索引中的文件内容，拒绝私有配置、运行状态、已知凭据格式及当前本机配置中的真实值。仓库只包含配置模板；环境文件、数据库、日志、登录凭据、实际设备路径和频道标识不作为发布内容。

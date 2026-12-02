@@ -27,12 +27,15 @@ try{
   const before=await serviceHealth(dataDir);assert(before?.managedService);process.kill(before.pid,'SIGKILL');
   await wait(async()=>{const after=await serviceHealth(dataDir);return after?.managedService===before.managedService&&after.pid!==before.pid;});
   await run('service','restart');assert((await run('service','status')).managed);
+  const beforeIdle=await serviceHealth(dataDir);
+  await promisify(execFile)(process.execPath,[resolve('scripts/restart-when-idle.mjs'),'--data-dir',dataDir,'--config',config,'--local'],{timeout:100000});
+  const afterIdle=await serviceHealth(dataDir);assert.equal(afterIdle?.managedService,beforeIdle.managedService);assert.notEqual(afterIdle.pid,beforeIdle.pid);
   await run('service','stop');assert.equal((await run('service','status')).running,false);
   await run('service','start');assert((await run('service','status')).managed);
   const spec=JSON.parse(readFileSync(join(dataDir,'service.json'),'utf8'));
   await run('service','uninstall');installed=false;
   assert(!existsSync(spec.file));assert(!existsSync(join(dataDir,'service.json')));assert(existsSync(join(dataDir,'state.sqlite')));
-  console.log(JSON.stringify({passed:true,platform:process.platform,install:true,shell:true,crashRestart:true,restart:true,stop:true,uninstall:true,dataPreserved:true}));
+  console.log(JSON.stringify({passed:true,platform:process.platform,install:true,shell:true,crashRestart:true,restart:true,idleRestart:true,stop:true,uninstall:true,dataPreserved:true}));
 }catch(error){
   process.stderr.write(String(error.stderr ?? error.message)+'\n');
   if(process.platform==='linux'&&existsSync(join(dataDir,'service.json'))){

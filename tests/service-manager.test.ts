@@ -49,6 +49,19 @@ test('a service cannot silently lose a Token that only exists in its installing 
   assert.doesNotThrow(() => makeService(f.config, {envFile: env, local: true}));
 });
 
+test('macOS stop waits for delayed launchd removal even after the application lock is gone', async t => {
+  const f = fixture(); t.after(() => f.close());
+  const spec = makeService(f.config, {platform: 'darwin', home: f.root, local: true});
+  let unloading = false, remaining = 3;
+  const manager = new ServiceManager(async (_command, args) => {
+    if (args[0] === 'bootout') unloading = true;
+    if (args[0] === 'print' && args[1]?.endsWith('/' + spec.id) && unloading && remaining-- === 0) throw new Error('job removed');
+    return {stdout: '', stderr: ''};
+  });
+  await manager.stop(spec);
+  assert(unloading); assert.equal(remaining, -1, 'stop must wait for the registration to disappear before allowing start');
+});
+
 test('long Unicode state paths keep IPC reachable through a private short socket', async t => {
   const {mkdirSync, symlinkSync} = await import('node:fs');
   const {dirname} = await import('node:path');

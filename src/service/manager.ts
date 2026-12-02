@@ -200,7 +200,17 @@ export class ServiceManager {
     await this.available(s);
     const health = await serviceHealth(s.dataDir);
     if (health && health.managedService !== s.id) throw new Error('当前运行的是手动后台进程，请用 codeorbit stop 关闭，或用 service start 在空闲时接管。');
-    if (s.platform === 'darwin') { if (await this.loaded(s)) await this.run('launchctl', ['bootout', target(s)]); }
+    if (s.platform === 'darwin') {
+      if (await this.loaded(s)) await this.run('launchctl', ['bootout', target(s)]);
+      // bootout can return before launchd removes the job. Its old registration
+      // may still answer print/kickstart even after the app releases its lock.
+      // Wait for removal so a subsequent start performs a fresh bootstrap.
+      const deadline = Date.now() + 65000;
+      while (await this.loaded(s)) {
+        if (Date.now() >= deadline) throw new Error('launchd 尚未卸载旧服务，请稍后重试。');
+        await sleep(100);
+      }
+    }
     else {
       const load = await this.run('systemctl', ['--user', 'show', '--property=LoadState', '--value', unitName(s)]);
       if (load.stdout.trim() !== 'not-found') await this.run('systemctl', ['--user', 'stop', unitName(s)]);

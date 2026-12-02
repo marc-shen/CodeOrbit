@@ -8,7 +8,7 @@ import dotenv from 'dotenv';
 export function findings(path, content, privateValues=[]) {
   const issues=[];
   if (/(^|\/)(?:\.env(?:\..*)?|config(?:\..*)?\.json|service\.json|service\.lock|control\.sock|credentials(?:\.json)?|auth\.json|id_(?:rsa|ed25519))$/.test(path) && !/(?:^|\/)(?:\.env\.example|config(?:\.worker)?\.example\.json)$/.test(path)) issues.push('private configuration file');
-  if (/(?:\.sqlite(?:[-.].*)?|\.db(?:[-.].*)?|\.log|\.pem|\.key|\.p12|\.pfx|\.bak|\.backup)$/.test(path) || /(^|\/)(?:\.codeorbit|\.codex|\.claude|\.ssh|node_modules|dist|runs)(\/|$)/.test(path)) issues.push('runtime, credentials or generated file');
+  if (/(?:\.sqlite(?:[-.].*)?|\.db(?:[-.].*)?|\.log|\.pem|\.key|\.p12|\.pfx|\.bak|\.backup)$/.test(path) || /(^|\/)(?:\.codeorbit|\.codeorbit-uploads|\.codex|\.claude|\.ssh|node_modules|dist|runs)(\/|$)/.test(path)) issues.push('runtime, credentials or generated file');
   const patterns=[
     ['GitHub credential', /\b(?:gh[pousr]_[A-Za-z0-9]{30,}|github_pat_[A-Za-z0-9_]{40,})\b/g],
     ['API key', /\bsk-(?:ant-)?[A-Za-z0-9_-]{24,}\b/g],

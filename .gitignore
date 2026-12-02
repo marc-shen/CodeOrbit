@@ -5,6 +5,7 @@ dist/
 !.env.example
 config.json
 .codeorbit/
+.codeorbit-uploads/
 coverage/
 *.log
 *.sqlite*

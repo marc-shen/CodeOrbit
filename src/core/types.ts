@@ -1,4 +1,5 @@
 import type { RunFile } from './files.js';
+import type { ReceivedFile } from './uploads.js';
 import type { PermissionMode } from './permissions.js';
 export type Backend = 'codex' | 'opencode' | 'claude';
 export const backends: Backend[] = ['codex', 'opencode', 'claude'];
@@ -77,6 +78,7 @@ export interface Run {
   kind: 'agent' | 'shell' | 'file';
   deliverFiles?: boolean;
   files?: RunFile[];
+  inputFiles?: ReceivedFile[];
   fileErrors?: string[];
   permissionMode?: PermissionMode;
   settings?: ModelSettings;
@@ -110,6 +112,8 @@ export interface Runtime {
   directory: string;
   state: 'active' | 'exited' | 'unknown';
 }
+
+export type PreparedInput = Pick<Run, 'sourceId' | 'userId' | 'channelId' | 'bindingId' | 'inputMessageId' | 'projectId' | 'cwd' | 'agentId' | 'nativeSessionId' | 'kind' | 'input' | 'settings' | 'permissionMode' | 'nativeCommand' | 'deliverFiles' | 'inputFiles'>;
 
 export interface MessageLink {
   id: string;
@@ -179,6 +183,8 @@ export interface InteractionRecord {
   response?: string;
   messageId?: string;
   sourceMessageId?: string;
+  inputFiles?: ReceivedFile[];
+  preparedInput?: PreparedInput;
   runId?: string;
   error?: string;
   createdAt: number;

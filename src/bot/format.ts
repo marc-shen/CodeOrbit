@@ -79,6 +79,7 @@ export function formatRun(run: Run, agent?: Agent, permissions: Permission[] = [
     `-# 目录：${inline(run.cwd, 240)}`,
     run.kind === 'agent' ? `-# 模型：${inline(run.observedSettings?.model ?? run.settings?.model ?? '后端默认', 100)}${run.observedSettings?.effort ?? run.settings?.effort ? ' · ' + inline(run.observedSettings?.effort ?? run.settings?.effort ?? '', 40) : ''}` : undefined,
     run.kind === 'agent' ? `-# 权限：${permissionLabel(run.permissionMode)}` : undefined,
+    run.inputFiles?.length ? `-# 已接收 ${run.inputFiles.length} 个文件：${run.inputFiles.map(file => inline(file.name, 80)).join('、')}` : undefined,
     run.nativeCommand ? `> 原生命令：${inline('/' + run.nativeCommand.name + ' ' + run.nativeCommand.arguments, 500)}` : undefined,
     run.kind === 'shell' ? `> 命令：${inline(run.input, 500)}` : undefined,
     run.activity && !finishedStates.has(run.state) ? `> 最近操作：${inline(run.activity, 240)}` : undefined,

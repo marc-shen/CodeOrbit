@@ -1,4 +1,5 @@
 import { assembleFile, filesSchema, readFileChunk } from './files.js';
+import { attachmentPrompt, type ReceivedFile } from './uploads.js';
 import type { ChannelRouting } from '../bot/routing.js';
 import { EventEmitter } from 'node:events';
 import { readFileSync, existsSync, rmSync } from 'node:fs';
@@ -15,7 +16,7 @@ import { id, errorMessage, projectPath, SerialQueue } from './util.js';
 import { hasActiveWriter, SessionBusyError } from './errors.js';
 import { permissionModeSchema, permissionLabel, permittedCommand, type PermissionMode } from './permissions.js';
 import { mergeUsage, sumUsage } from './usage.js';
-import type { ModelCatalog, ModelSettings, NativeCommand, NativeInspection } from './types.js';
+import type { ModelCatalog, ModelSettings, NativeCommand, NativeInspection, PreparedInput } from './types.js';
 import { finishedStates, type Adapter, type Agent, type AgentEvent, type Backend, type Binding, type Project, type Run, type Selection, type SessionPage } from './types.js';
 
 export interface Input {
@@ -335,6 +336,12 @@ export class Service extends EventEmitter {
   send(input: Input): Run {
     const existing = this.store.all('runs').find(r => r.sourceId === input.sourceId);
     if (existing) return existing;
+    return this.sendPrepared(this.prepareInput(input));
+  }
+
+  // Resolve routing/settings before asynchronous attachment downloads. A later
+  // default switch must not move an already received message to another agent.
+  prepareInput(input: Input, hasAttachments = false): PreparedInput {
     const binding = this.binding(input.channelId);
     const link = input.replyMessageId ? this.store.get('messages', input.replyMessageId) : undefined;
     const prefix = /^(codex|opencode|claude)-([^>\r\n]+)>[ \t]*/u.exec(input.text);
@@ -355,10 +362,18 @@ export class Service extends EventEmitter {
       agent = this.select(input.channelId, binding.defaultAgentId);
     }
     let prompt = prefix ? input.text.slice(prefix[0].length) : input.text;
+    if (!prompt.trim() && hasAttachments) prompt = '请查看我上传的文件，简要说明内容；如果需要进一步操作，请询问我的需求。';
     if (!prompt.trim()) throw new Error('请输入要发送的内容。');
     const quote = input.quote ?? link?.text;
     if (quote) prompt = `用户引用的消息\n${quote.slice(0, 16000)}\n\n用户的新消息\n${prompt}`;
-    return this.enqueue({sourceId: input.sourceId, userId: input.userId, channelId: input.channelId, bindingId: binding.id, inputMessageId: input.messageId, projectId: binding.projectId, cwd: this.project(binding.projectId).path, agentId: agent.id, nativeSessionId: agent.nativeSessionId, kind: 'agent', deliverFiles: true, input: prompt, settings: {...agent.settings}, permissionMode: agent.permissionMode});
+    return {sourceId: input.sourceId, userId: input.userId, channelId: input.channelId, bindingId: binding.id, inputMessageId: input.messageId, projectId: binding.projectId, cwd: this.project(binding.projectId).path, agentId: agent.id, nativeSessionId: agent.nativeSessionId, kind: 'agent', deliverFiles: true, input: prompt, settings: {...agent.settings}, permissionMode: agent.permissionMode};
+  }
+
+  sendPrepared(input: PreparedInput, files: ReceivedFile[] = []): Run {
+    const existing = this.store.all('runs').find(r => r.sourceId === input.sourceId);
+    if (existing) return existing;
+    this.select(input.channelId!, input.agentId!, input.bindingId);
+    return this.enqueue({...input, inputFiles: files.length ? files : undefined, input: input.input + (files.length ? attachmentPrompt(files) : '')});
   }
 
   async shell(input: {sourceId: string; userId: string; command: string; channelId?: string; path?: string; hostId?: string}): Promise<Run> {
@@ -386,7 +401,7 @@ export class Service extends EventEmitter {
       : readFileChunk(join(this.config.dataDir, 'runs', run.id), file, offset));
   }
 
-  private enqueue(fields: Pick<Run, 'sourceId' | 'userId' | 'channelId' | 'bindingId' | 'inputMessageId' | 'projectId' | 'cwd' | 'agentId' | 'nativeSessionId' | 'kind' | 'input' | 'settings' | 'permissionMode' | 'nativeCommand' | 'deliverFiles'>): Run {
+  private enqueue(fields: PreparedInput): Run {
     const run = this.store.transaction(() => {
       const existing = this.store.all('runs').find(r => r.sourceId === fields.sourceId);
       if (existing) return existing;

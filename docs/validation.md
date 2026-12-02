@@ -8,6 +8,7 @@
 - 会话恢复、同一原生会话的所有权、模型、用量、内部命令和三种权限模式。
 - 持久队列、目录并发、取消、进程恢复、提交去重和不确定投递处理。
 - Markdown 展示、任务状态、完成通知、附件快照、文件边界和撤回。
+- 入站附件的默认/点名/回复路由、纯附件消息、重复事件、下载中改绑、目标会话持久化、大小和来源限制、符号链接防护及部分失败清理。
 - 旧 SSH worker 的兼容性、迁移时保留会话、任务和消息关联。
 
 ## 可选在线验证
@@ -21,7 +22,7 @@ npm run smoke:files -- CHANNEL_ID --allow-send --allow-model
 node scripts/smoke-direct-gateway.mjs --data-dir ~/.codeorbit --channel CHANNEL_ID --allow-send --allow-model
 ```
 
-直接网关脚本验证本机 shell、真实 Discord 附件及可选 Codex 回复；结束后撤回测试消息、清理临时文件并恢复默认会话。
+直接网关脚本验证本机 shell、真实 Discord 附件回传、从 Discord CDN 接收文件，以及可选的只读 Codex 读取附件后回复；结束后撤回测试消息、清理临时文件并恢复默认会话。入站测试文件由脚本以机器人身份上传，再通过生产下载器接收；用户 MessageCreate 事件的授权、路由和持久化由自动化测试覆盖。
 
 项目曾在两台 macOS 设备上使用同一个 Bot Token 验证直接事件接收，并在其中一台网关停止时，由另一台独立完成 shell、文件回传和真实 Codex 对话。两个设备均拒绝另一设备频道的任务。真实 slash 点击需要 Discord 用户客户端；入站筛选由自动化事件测试覆盖，不将模拟交互宣称为用户真实点击。
 

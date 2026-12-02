@@ -13,6 +13,7 @@ import { stateLabels, splitText } from './format.js';
 import { formatModel, formatUsage } from './management-format.js';
 import { inspectDiscord } from './diagnostics.js';
 import { SessionBusyError } from '../core/errors.js';
+import { receiveDiscordAttachments, verifyReceivedFiles } from '../core/uploads.js';
 
 import { permissionModeSchema, permissionLabel } from '../core/permissions.js';
 import { DiscordRouting, OwnershipChangedError, type ChannelRouting } from './routing.js';
@@ -93,7 +94,7 @@ export class DiscordBot {
   readonly routing: ChannelRouting;
   private get queue() { return this.service.commands; }
 
-  constructor(private service: Service, routing?: ChannelRouting) {
+  constructor(private service: Service, routing?: ChannelRouting, private receiveAttachments = receiveDiscordAttachments) {
     this.routing = routing ?? new DiscordRouting(service, this.client);
     service.routing = this.routing;
     this.publisher = new Publisher(service, new DiscordTransport(this.client, this.routing));
@@ -103,18 +104,32 @@ export class DiscordBot {
       if (message.author.bot || !this.allowed(message.author.id, message.guildId)) return;
       void this.queue.run(message.channelId, async () => {
         if (!await this.routing.owns(message.channelId, undefined, message.id)) return;
-        const record: InteractionRecord = {id: `message:${message.id}`, channelId: message.channelId, bindingId: this.service.binding(message.channelId).id, userId: message.author.id, action: 'message', input: message.content, sourceMessageId: message.id, state: 'pending', createdAt: Date.now()};
-        if (this.service.store.get('interactions', record.id)?.state === 'succeeded') return;
-        if (!this.service.store.get('interactions', record.id)) this.service.store.put('interactions', record);
+        let record: InteractionRecord = this.service.store.get('interactions', `message:${message.id}`)
+          ?? {id: `message:${message.id}`, channelId: message.channelId, bindingId: this.service.binding(message.channelId).id, userId: message.author.id, action: 'message', input: message.content, sourceMessageId: message.id, state: 'pending', createdAt: Date.now()};
+        if (record.state === 'succeeded' || !await this.routing.owns(message.channelId, record.bindingId, message.id)) return;
+        this.service.store.put('interactions', record);
         const referenced = message.reference?.messageId ? await message.fetchReference().catch(() => undefined) : undefined;
         try {
           if (!await this.routing.owns(message.channelId, record.bindingId, message.id)) return;
-          const run = this.service.send({
+          const attachments = [...(message.attachments?.values() ?? [])];
+          const existing = this.service.store.all('runs').find(r => r.sourceId === `discord:${message.id}`);
+          const prepared = !existing ? record.preparedInput ?? this.service.prepareInput({
             sourceId: `discord:${message.id}`, userId: message.author.id, channelId: message.channelId, messageId: message.id, text: message.content,
             replyMessageId: message.reference?.messageId,
             replyToAgent: Boolean(referenced && referenced.author.id === this.client.user?.id && /^\[(codex|opencode|claude)-/.test(referenced.content)),
             quote: referenced?.content,
-          });
+          }, attachments.length > 0) : undefined;
+          if (prepared && (attachments.length || record.inputFiles?.length)) {
+            record = {...record, preparedInput: prepared};
+            this.service.store.put('interactions', record);
+            if (record.inputFiles?.length) verifyReceivedFiles(prepared.cwd, record.inputFiles);
+            else {
+              record = {...record, inputFiles: await this.receiveAttachments(prepared.cwd, attachments)};
+              this.service.store.put('interactions', record);
+            }
+          }
+          if (!await this.routing.owns(message.channelId, record.bindingId, message.id)) return;
+          const run = existing ?? this.service.sendPrepared(prepared!, record.inputFiles);
           this.service.store.put('interactions', {...record, state: 'succeeded', runId: run.id, finishedAt: Date.now()});
           await this.publisher.flush();
         } catch (error) {

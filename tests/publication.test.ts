@@ -8,6 +8,7 @@ test('publication scanner rejects private files and secrets without exposing the
   assert(findings('.env', '').includes('private configuration file'));
   assert(findings('backup/state.sqlite', '').length > 0);
   assert(findings('.codeorbit/config.json', '').length > 0);
+  assert(findings('project/.codeorbit-uploads/message-test/private.txt', '').length > 0);
   assert(findings('src/index.ts', 'private-value', ['private-value']).length > 0);
   assert.deepEqual(findings('.env.example', 'DISCORD_BOT_TOKEN=\n'), []);
   assert.deepEqual(findings('config.example.json', '{"token":"YOUR_TOKEN"}'), []);

@@ -121,7 +121,7 @@ export interface Runtime {
   state: 'active' | 'exited' | 'unknown';
 }
 
-export type PreparedInput = Pick<Run, 'sourceId' | 'userId' | 'channelId' | 'bindingId' | 'inputMessageId' | 'projectId' | 'cwd' | 'agentId' | 'nativeSessionId' | 'kind' | 'input' | 'settings' | 'permissionMode' | 'nativeCommand' | 'deliverFiles' | 'inputFiles' | 'taskId' | 'occurrenceId' | 'parentRunId' | 'deliveryMode' | 'publishAt'>;
+export type PreparedInput = Pick<Run, 'presentation' | 'sourceId' | 'userId' | 'channelId' | 'bindingId' | 'inputMessageId' | 'projectId' | 'cwd' | 'agentId' | 'nativeSessionId' | 'kind' | 'input' | 'settings' | 'permissionMode' | 'nativeCommand' | 'deliverFiles' | 'inputFiles' | 'taskId' | 'occurrenceId' | 'parentRunId' | 'deliveryMode' | 'publishAt'>;
 
 export interface BackgroundTask {
   presentation?: 'report';
@@ -288,6 +288,7 @@ export type AgentEvent =
   | { type: 'done'; status: 'succeeded' | 'failed' | 'cancelled'; error?: string; errorCode?: 'session_busy'; exitCode?: number };
 
 export interface RunContext {
+  finalOnly?: boolean;
   taskBridge?: {dataDir: string; runId: string; token: string; script: string};
   instructions?: string;
   cwd: string;

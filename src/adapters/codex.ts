@@ -154,6 +154,8 @@ export class CodexAdapter implements Adapter {
     // A fast turn can finish before turn/start's response arrives.
     let turnId: string | undefined;
     const streamed = new Set<string>();
+    const reportDeltas = new Map<string, string>();
+    const reportMessages = new Map<string, {text: string; phase?: string | null}>();
     const interrupt = (): void => {
       if (turnId) void rpc.request('turn/interrupt', {threadId: sessionId, turnId}).catch(error => completion.reject(error));
     };
@@ -173,11 +175,15 @@ export class CodexAdapter implements Adapter {
       if (turnId && p.turnId && p.turnId !== turnId) return;
       if (message.method === 'item/agentMessage/delta') {
         streamed.add(String(p.itemId));
-        context.emit({type: 'text', text: String(p.delta ?? '')});
+        if (context.finalOnly) reportDeltas.set(String(p.itemId), (reportDeltas.get(String(p.itemId)) ?? '') + String(p.delta ?? ''));
+        else context.emit({type: 'text', text: String(p.delta ?? '')});
       }
       if (message.method === 'item/completed') {
-        const item = p.item as {id: string; type: string; text?: string; command?: string};
-        if (item.type === 'agentMessage' && !streamed.has(item.id) && item.text) context.emit({type: 'text', text: item.text + '\n'});
+        const item = p.item as {id: string; type: string; text?: string; command?: string; phase?: string | null};
+        if (item.type === 'agentMessage') {
+          if (context.finalOnly) reportMessages.set(item.id, {text: item.text ?? reportDeltas.get(item.id) ?? '', phase: item.phase});
+          else if (!streamed.has(item.id) && item.text) context.emit({type: 'text', text: item.text + '\n'});
+        }
         if (item.type === 'commandExecution') context.emit({type: 'tool', text: item.command ?? '命令执行完成'});
       }
       if (message.method === 'turn/completed' && (!turnId || (p.turn as Turn).id === turnId)) completion.resolve(p.turn as Turn);
@@ -205,6 +211,16 @@ export class CodexAdapter implements Adapter {
       if (turnId) context.emit({type: 'started', id: turnId});
       if (context.signal.aborted) interrupt();
       const result = await completion.promise;
+      if (context.finalOnly && !command) {
+        const messages = [...reportMessages.values()];
+        const final = messages.filter(m => m.phase === 'final_answer');
+        // Older servers/models may omit phase; use the last complete message,
+        // never concatenate preparatory commentary into the delivered report.
+        const text = final.length ? final.map(m => m.text).join('\n\n')
+          : messages.filter(m => !m.phase).at(-1)?.text ?? (!messages.length ? [...reportDeltas.values()].at(-1) : undefined);
+        if (result.status === 'completed' && !text?.trim()) throw new Error('报告任务没有返回最终正文。');
+        if (text) context.emit({type: 'text', text, replace: true});
+      }
       if (command?.name === 'compact' && result.status === 'completed') context.emit({type: 'text', text: '原生上下文压缩已完成。'});
       context.emit({type: 'done', status: result.status === 'completed' ? 'succeeded' : result.status === 'interrupted' ? 'cancelled' : 'failed', error: result.error?.message});
     } finally {

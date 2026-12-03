@@ -155,3 +155,23 @@ test('OpenCode waits beyond prompt acceptance, handles approvals and reconciles 
   assert.equal(await adapter.reconcile(f.path, session.id, 'unrelated'), false); assert.equal(interrupted, 0);
   assert.equal(await adapter.reconcile(f.path, session.id, requestId), true); assert.equal(interrupted, 1);
 });
+
+test('Codex report output selects final text and attachments without commentary, including legacy phase-less items', async t => {
+  const f = fixture(); t.after(() => f.close());
+  for (const input of ['report-phases', 'report-legacy']) {
+    const adapter = new CodexAdapter({command: process.execPath, args: [fakeCodex, join(f.root, input + '.json')], config: {}});
+    const events: AgentEvent[] = [];
+    try {
+      await adapter.run({cwd: f.path, requestId: id(), input, finalOnly: true, signal: new AbortController().signal, emit: e => events.push(e), permission: async () => 'deny'});
+      const text = events.filter(e => e.type === 'text');
+      assert.equal(text.length, 1); assert.equal(text[0]!.replace, true);
+      assert(text[0]!.text.startsWith('# Report\n')); assert(text[0]!.text.includes('codeorbit-file'));
+      assert(!text[0]!.text.includes('I will')); assert.equal((events.at(-1) as any).status, 'succeeded');
+    } finally { await adapter.close(); }
+  }
+  const adapter = new CodexAdapter({command: process.execPath, args: [fakeCodex, join(f.root, 'no-final.json')], config: {}});
+  try {
+    await assert.rejects(adapter.run({cwd: f.path, requestId: id(), input: 'report-commentary-only', finalOnly: true,
+      signal: new AbortController().signal, emit: () => {}, permission: async () => 'deny'}), /最终正文/);
+  } finally { await adapter.close(); }
+});

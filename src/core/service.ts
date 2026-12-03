@@ -417,7 +417,7 @@ export class Service extends EventEmitter {
       return this.enqueue({sourceId, userId: task.userId, channelId: task.channelId, bindingId: task.bindingId,
         projectId: task.projectId, cwd: this.project(task.projectId).path, agentId: agent.id, kind: 'agent',
         taskId: task.id, occurrenceId, parentRunId: task.parentRunId, input, settings: {...task.settings},
-        permissionMode: task.permissionMode, deliverFiles: true, deliveryMode: 'silent'});
+        permissionMode: task.permissionMode, deliverFiles: true, deliveryMode: 'silent', presentation: task.presentation});
     });
   }
 

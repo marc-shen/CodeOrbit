@@ -62,6 +62,7 @@ async function execute(message: Start): Promise<void> {
   let outputTruncated = false;
   let agentResult: Extract<AgentEvent, {type: 'done'}> | undefined;
   const context: RunContext = {
+    finalOnly: message.run.presentation === 'report',
     taskBridge: message.taskBridge,
     instructions: message.run.deliverFiles ? fileInstructions : undefined,
     cwd: message.run.cwd, sessionId: message.run.nativeSessionId, input: message.run.input, requestId: message.run.id, settings: message.run.settings, permissionMode: message.run.permissionMode, nativeCommand: message.run.nativeCommand, signal: controller.signal,

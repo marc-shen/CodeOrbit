@@ -37,6 +37,7 @@ test('forum delivery retains the entire report, uses one dated thread, and omits
   assert.equal((text.match(/摘/g) ?? []).length, 6000); assert(!/已完成|耗时|目录：|权限：|模型：/.test(text));
   assert([...transport.messages.values()].every(m => m.content.length <= 2000));
   const box = f.store.get('outbox', f.run.id)!;
+  assert.equal(f.service.tasks.status(f.task.id, 'source').occurrences[0]!.runs[0]!.forumThreadId, 'thread');
   assert.equal(box.completionMessageId, undefined); assert.equal(box.archiveAt, transport.post!.createdAt + 7 * 86400000);
   f.service.saveRun({...f.service.getRun(f.run.id)}); await new Publisher(f.service, transport).flush();
   assert.equal(transport.posts, 1); assert.equal(f.store.get('outbox', f.run.id)!.threadId, 'thread');

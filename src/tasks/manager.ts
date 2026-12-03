@@ -43,7 +43,7 @@ export class TaskManager {
   status(taskId: string, channelId: string) {
     const task = this.get(taskId, channelId);
     return {task, occurrences: this.store.all('occurrences').filter(o => o.taskId === taskId).slice(-20).map(o => ({...o,
-      runs: o.attempts.map(runId => { const r = this.store.get('runs', runId); const box = this.store.get('outbox', runId); return r ? {id: r.id, number: r.number, state: r.state, error: r.error, publishAt: r.publishAt, delivery: box?.state} : {id: runId}; })}))};
+      runs: o.attempts.map(runId => { const r = this.store.get('runs', runId); const box = this.store.get('outbox', runId); return r ? {id: r.id, number: r.number, state: r.state, error: r.error, publishAt: r.publishAt, delivery: box?.state, forumThreadId: box?.threadId, archiveAt: box?.archiveAt, archivedAt: box?.archivedAt, archiveError: box?.archiveError} : {id: runId}; })}))};
   }
 
   create(channelId: string, userId: string, sourceId: string, raw: unknown, parentRunId?: string, now = Date.now()): BackgroundTask {

@@ -98,7 +98,7 @@ test('Discord transport creates a forum starter and authorizes thread sends agai
   const transport = new DiscordTransport(client, routing);
   const payload: Publication = {content: '完整导读', run: f.run, first: true, permissions: [], nonce: 'nonce'};
   assert.equal((await transport.createForum(payload)).messageId, 'starter');
-  assert.equal(created.autoArchiveDuration, 10080); assert.equal(created.message.content, '完整导读'); assert.deepEqual(created.message.allowedMentions.parse, []);
+  assert.equal(created.autoArchiveDuration, 10080); assert.equal(created.message.content, '完整导读'); assert.deepEqual(created.message.allowedMentions.parse, []); assert.equal(created.message.flags, 4);
   assert.equal((await transport.findForum(f.run))!.threadId, 'thread');
   await transport.send('thread', payload); assert.equal(sent, 1);
   sourceOwned = false; await assert.rejects(transport.send('thread', payload), /归属/); assert.equal(sent, 1);

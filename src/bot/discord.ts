@@ -1,6 +1,6 @@
 import {
   Client, Events, GatewayIntentBits, ActionRowBuilder, ButtonBuilder, ButtonStyle, StringSelectMenuBuilder,
-  AttachmentBuilder, ChannelType, type ChatInputCommandInteraction, type Interaction, type MessageCreateOptions,
+  AttachmentBuilder, ChannelType, MessageFlags, type ChatInputCommandInteraction, type Interaction, type MessageCreateOptions,
   type MessageEditOptions, type SendableChannels, type ButtonInteraction, type StringSelectMenuInteraction, type InteractionEditReplyOptions,
 } from 'discord.js';
 import type { Service } from '../core/service.js';
@@ -57,6 +57,7 @@ export class DiscordTransport implements MessageTransport {
   async send(channelId: string, payload: Publication): Promise<string> {
     if (!await this.ownsPublication(payload.run, channelId)) throw new OwnershipChangedError();
     const options: MessageCreateOptions = {
+      flags: payload.run.presentation === 'report' ? MessageFlags.SuppressEmbeds : undefined,
       content: payload.content, components: controls(payload), allowedMentions: {parse: [], repliedUser: false}, nonce: payload.nonce, enforceNonce: true,
       files: payload.file ? [new AttachmentBuilder(payload.file.data, {name: payload.file.name, title: payload.file.name, description: payload.file.name})] : payload.attachment ? [new AttachmentBuilder(payload.attachment, {name: `task-${payload.run.number}.${payload.run.kind === 'agent' ? 'md' : 'txt'}`})] : [],
     };
@@ -67,6 +68,7 @@ export class DiscordTransport implements MessageTransport {
     if (!await this.ownsPublication(payload.run, channelId)) throw new OwnershipChangedError();
     const channel = await this.channel(channelId);
     const options: MessageEditOptions = {
+      flags: payload.run.presentation === 'report' ? MessageFlags.SuppressEmbeds : undefined,
       content: payload.content, components: controls(payload), allowedMentions: {parse: [], repliedUser: false}, attachments: [],
       files: payload.file ? [new AttachmentBuilder(payload.file.data, {name: payload.file.name, title: payload.file.name, description: payload.file.name})] : payload.attachment ? [new AttachmentBuilder(payload.attachment, {name: `task-${payload.run.number}.${payload.run.kind === 'agent' ? 'md' : 'txt'}`})] : [],
     };
@@ -90,7 +92,7 @@ export class DiscordTransport implements MessageTransport {
   async createForum(payload: Publication) {
     const channel = await this.forumChannel(payload.run);
     const thread = await channel.threads.create({name: payload.run.forum!.title, autoArchiveDuration: 10080,
-      message: {content: payload.content, allowedMentions: {parse: []}}, reason: 'CodeOrbit scheduled report'});
+      message: {content: payload.content, allowedMentions: {parse: []}, flags: payload.run.presentation === 'report' ? MessageFlags.SuppressEmbeds : undefined}, reason: 'CodeOrbit scheduled report'});
     const starter = await thread.fetchStarterMessage();
     if (!starter) throw new Error('论坛首帖尚不可读取，请核对投递状态。');
     return {threadId: thread.id, messageId: starter.id, createdAt: thread.createdTimestamp!};

@@ -63,6 +63,12 @@ export interface Agent {
 }
 
 export interface Run {
+  taskId?: string;
+  occurrenceId?: string;
+  parentRunId?: string;
+  deliveryMode?: 'stream' | 'final' | 'silent';
+  publishAt?: number;
+  stopReason?: 'shutdown' | 'timeout';
   id: string;
   hostId?: string;
   remoteSettled?: boolean;
@@ -113,7 +119,43 @@ export interface Runtime {
   state: 'active' | 'exited' | 'unknown';
 }
 
-export type PreparedInput = Pick<Run, 'sourceId' | 'userId' | 'channelId' | 'bindingId' | 'inputMessageId' | 'projectId' | 'cwd' | 'agentId' | 'nativeSessionId' | 'kind' | 'input' | 'settings' | 'permissionMode' | 'nativeCommand' | 'deliverFiles' | 'inputFiles'>;
+export type PreparedInput = Pick<Run, 'sourceId' | 'userId' | 'channelId' | 'bindingId' | 'inputMessageId' | 'projectId' | 'cwd' | 'agentId' | 'nativeSessionId' | 'kind' | 'input' | 'settings' | 'permissionMode' | 'nativeCommand' | 'deliverFiles' | 'inputFiles' | 'taskId' | 'occurrenceId' | 'parentRunId' | 'deliveryMode' | 'publishAt'>;
+
+export interface BackgroundTask {
+  id: string;
+  sourceId: string;
+  name: string;
+  prompt: string;
+  userId: string;
+  channelId: string;
+  bindingId: string;
+  projectId: string;
+  parentAgentId?: string;
+  parentRunId?: string;
+  permissionMode: PermissionMode;
+  settings: ModelSettings;
+  cron?: string;
+  timezone: string;
+  leadMinutes: number;
+  timeoutMinutes: number;
+  retries: number;
+  state: 'active' | 'paused' | 'deleted';
+  nextAt?: number;
+  createdAt: number;
+  error?: string;
+}
+
+export interface TaskOccurrence {
+  id: string;
+  taskId: string;
+  scheduledAt: number;
+  snapshot: BackgroundTask;
+  state: 'running' | 'retrying' | 'succeeded' | 'failed' | 'cancelled' | 'skipped';
+  attempts: string[];
+  retryAt?: number;
+  noticeRunId?: string;
+  error?: string;
+}
 
 export interface MessageLink {
   id: string;
@@ -191,6 +233,8 @@ export interface InteractionRecord {
   finishedAt?: number;
 }
 export interface Tables {
+  tasks: BackgroundTask;
+  occurrences: TaskOccurrence;
   hosts: ExecutionHost;
   projects: Project;
   bindings: Binding;
@@ -234,6 +278,7 @@ export type AgentEvent =
   | { type: 'done'; status: 'succeeded' | 'failed' | 'cancelled'; error?: string; errorCode?: 'session_busy'; exitCode?: number };
 
 export interface RunContext {
+  taskBridge?: {dataDir: string; runId: string; token: string; script: string};
   instructions?: string;
   cwd: string;
   sessionId?: string;

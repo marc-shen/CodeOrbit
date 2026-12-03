@@ -2,7 +2,7 @@
 import { Command } from 'commander';
 import { spawn, execFile } from 'node:child_process';
 import { promisify } from 'node:util';
-import { openSync, closeSync, writeFileSync, existsSync } from 'node:fs';
+import { openSync, closeSync, writeFileSync, existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { loadConfig, prepareDirectory, configFilePath } from '../config/index.js';
@@ -108,7 +108,22 @@ hostProgram.command('add', {hidden: true}).argument('<id>').requiredOption('--ss
 program.command('unbind').requiredOption('--channel <id>').action(async options => print(await rpc('unbind', options)));
 program.command('agents').requiredOption('--channel <id>').action(async options => print(await rpc('agents', options)));
 const agentProgram = program.command('agent');
-agentProgram.command('start').requiredOption('--channel <id>').requiredOption('--type <backend>').option('--name <name>').option('--resume <id>').option('--permission <mode>', 'yolo | approval | read-only（新会话默认 read-only；恢复时沿用原权限）').action(async options => print(await rpc('agent.start', {...options, backend: options.type})));
+agentProgram.command('start').requiredOption('--channel <id>').requiredOption('--type <backend>').option('--name <name>').option('--resume <id>').option('--permission <mode>', 'yolo | approval | read-only | unattended（Codex 自动模式）').action(async options => print(await rpc('agent.start', {...options, backend: options.type})));
+const taskProgram = program.command('task').description('持久化后台任务及定时计划（Codex）');
+taskProgram.command('create').requiredOption('--channel <id>').requiredOption('--name <name>').option('--prompt <text>').option('--prompt-file <path>')
+  .option('--cron <expression>', '五字段 cron：结果发布时间').option('--timezone <zone>', 'IANA 时区', 'Asia/Shanghai')
+  .option('--lead-minutes <minutes>', '提前准备时间', '0').option('--timeout-minutes <minutes>', '含排队的最长执行时间', '60')
+  .option('--retries <count>', '失败重试次数，默认不自动重复执行', '0').option('--permission <mode>')
+  .action(async o => {
+    if (Boolean(o.prompt) === Boolean(o.promptFile)) throw new Error('请选择 --prompt 或 --prompt-file。');
+    print(await rpc('task.create', {channel: o.channel, task: {name: o.name, prompt: o.promptFile ? readFileSync(o.promptFile, 'utf8') : o.prompt,
+      cron: o.cron, timezone: o.timezone, leadMinutes: Number(o.leadMinutes), timeoutMinutes: Number(o.timeoutMinutes), retries: Number(o.retries), permission: o.permission}}));
+  });
+taskProgram.command('list').requiredOption('--channel <id>').action(async o => print(await rpc('task.list', o)));
+taskProgram.command('status').requiredOption('--channel <id>').argument('<task>').action(async (task, o) => print(await rpc('task.status', {...o, task})));
+taskProgram.command('update').requiredOption('--channel <id>').requiredOption('--file <path>', 'JSON 配置补丁').argument('<task>').action(async (task, o) => print(await rpc('task.update', {channel: o.channel, task, patch: JSON.parse(readFileSync(o.file, 'utf8'))})));
+taskProgram.command('run').requiredOption('--channel <id>').argument('<task>').action(async (task, o) => print(await rpc('task.run', {...o, task})));
+for (const control of ['pause', 'resume', 'delete', 'cancel']) taskProgram.command(control).requiredOption('--channel <id>').argument('<task>').action(async (task, o) => print(await rpc('task.control', {...o, task, control})));
 agentProgram.command('commands').requiredOption('--channel <id>').option('--agent <name>').action(async options => print(await rpc('agent.commands', options)));
 agentProgram.command('command').requiredOption('--channel <id>').option('--agent <name>').option('--args <text>', '原生命令参数').option('--wait').argument('<name>').action(async (name, options) => {
   const run = await rpc<Run>('agent.command', {...options, name, arguments: options.args}); if (options.wait) await watch(run); else print(run);

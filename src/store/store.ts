@@ -1,7 +1,7 @@
 import { DatabaseSync } from 'node:sqlite';
 import type { Tables } from '../core/types.js';
 
-const tables: (keyof Tables)[] = ['hosts', 'projects', 'bindings', 'agents', 'runs', 'runtimes', 'messages', 'permissions', 'outbox', 'operations', 'selections', 'receipts', 'interactions'];
+const tables: (keyof Tables)[] = ['hosts', 'projects', 'bindings', 'agents', 'runs', 'runtimes', 'messages', 'permissions', 'outbox', 'operations', 'selections', 'receipts', 'interactions', 'tasks', 'occurrences'];
 
 export class Store {
   private database: DatabaseSync;
@@ -12,7 +12,7 @@ export class Store {
     this.database.exec('PRAGMA journal_mode=WAL; PRAGMA synchronous=FULL; PRAGMA busy_timeout=5000;');
     this.database.exec('CREATE TABLE IF NOT EXISTS metadata (key TEXT PRIMARY KEY, value INTEGER NOT NULL);');
     const version = this.database.prepare("SELECT value FROM metadata WHERE key = 'schema'").get() as {value: number} | undefined;
-    if (version && version.value > 3) throw new Error('数据库版本高于当前程序，请升级 CodeOrbit。');
+    if (version && version.value > 4) throw new Error('数据库版本高于当前程序，请升级 CodeOrbit。');
     for (const table of tables) {
       this.database.exec(`CREATE TABLE IF NOT EXISTS ${table} (id TEXT PRIMARY KEY, data TEXT NOT NULL CHECK(json_valid(data)));`);
     }
@@ -24,7 +24,8 @@ export class Store {
       CREATE UNIQUE INDEX IF NOT EXISTS agent_name ON agents(json_extract(data, '$.channelId'), json_extract(data, '$.name'));
       CREATE UNIQUE INDEX IF NOT EXISTS native_owner ON agents(json_extract(data, '$.backend'), json_extract(data, '$.storageIdentity'), json_extract(data, '$.nativeSessionId')) WHERE json_extract(data, '$.state') != 'failed';
       CREATE UNIQUE INDEX IF NOT EXISTS run_source ON runs(json_extract(data, '$.sourceId'));
-      INSERT INTO metadata(key, value) VALUES ('schema', 3) ON CONFLICT(key) DO UPDATE SET value=3;
+      CREATE UNIQUE INDEX IF NOT EXISTS task_source ON tasks(json_extract(data, '$.sourceId'));
+      INSERT INTO metadata(key, value) VALUES ('schema', 4) ON CONFLICT(key) DO UPDATE SET value=4;
     `);
   }
 

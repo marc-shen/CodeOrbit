@@ -56,6 +56,9 @@ export class Publisher {
     const store = this.service.store;
     let box = store.get('outbox', runId)!;
     const run = store.get('runs', runId)!;
+    if (run.deliveryMode === 'silent') return;
+    if (run.deliveryMode === 'final' && (!finishedStates.has(run.state) || run.holdsSlot)) return;
+    if (run.publishAt && Date.now() < run.publishAt) return;
     if (this.transport.owns && !await this.transport.owns(box.channelId, run.bindingId)) return;
     const agent = run.agentId ? store.get('agents', run.agentId) : undefined;
     if (box.attemptedCompletion) {

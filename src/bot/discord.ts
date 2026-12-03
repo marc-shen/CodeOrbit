@@ -266,6 +266,19 @@ export class DiscordBot {
         }
         break;
       }
+      case 'task': {
+        const sub = options.getSubcommand();
+        let result: unknown;
+        if (sub === 'create') result = this.service.tasks.create(channel, interaction.user.id, `discord:${interaction.id}`, {
+          name: options.getString('name', true), prompt: options.getString('prompt', true), cron: options.getString('cron') ?? undefined,
+          timezone: options.getString('timezone') ?? 'Asia/Shanghai', leadMinutes: options.getInteger('lead') ?? 0});
+        else if (sub === 'list') result = this.service.tasks.list(channel);
+        else if (sub === 'status') result = this.service.tasks.status(options.getString('id', true), channel);
+        else if (sub === 'run') result = this.service.tasks.runNow(options.getString('id', true), channel, interaction.id);
+        else result = this.service.tasks.control(options.getString('id', true), channel, sub as 'pause' | 'resume' | 'delete' | 'cancel');
+        await this.respond(interaction, reportReply(JSON.stringify(result, null, 2), 'tasks'));
+        break;
+      }
       case 'agent': {
         if (options.getSubcommand() === 'start') {
           const agent = await this.service.startAgent(channel, options.getString('type', true) as Backend, options.getString('name') ?? undefined, undefined, interaction.id, permissionModeSchema.optional().parse(options.getString('permission') ?? undefined));

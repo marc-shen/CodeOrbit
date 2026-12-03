@@ -16,6 +16,8 @@ import { id, errorMessage, projectPath, SerialQueue } from './util.js';
 import { hasActiveWriter, SessionBusyError } from './errors.js';
 import { permissionModeSchema, permissionLabel, permittedCommand, type PermissionMode } from './permissions.js';
 import { mergeUsage, sumUsage } from './usage.js';
+import { TaskManager } from '../tasks/manager.js';
+import type { BackgroundTask } from './types.js';
 import type { ModelCatalog, ModelSettings, NativeCommand, NativeInspection, PreparedInput } from './types.js';
 import { finishedStates, type Adapter, type Agent, type AgentEvent, type Backend, type Binding, type Project, type Run, type Selection, type SessionPage } from './types.js';
 
@@ -32,6 +34,7 @@ export interface Input {
 }
 
 export class Service extends EventEmitter {
+  readonly tasks = new TaskManager(this);
   routing?: ChannelRouting;
   get deviceName(): string { return this.config.deviceName ?? `device-${this.hosts.owner.slice(0, 8)}`; }
   isDevice(name: string): boolean { return name === this.deviceName || name === this.hosts.owner; }
@@ -230,6 +233,7 @@ export class Service extends EventEmitter {
 
   async startAgent(channelId: string, backend: Backend, name?: string, nativeSessionId?: string, requestId = id(), permissionMode?: PermissionMode): Promise<Agent> {
     permissionModeSchema.optional().parse(permissionMode);
+    if (permissionMode === 'unattended' && backend !== 'codex') throw new Error('自动权限目前仅支持 Codex。');
     const previous = this.store.get('operations', requestId);
     if (previous) {
       const agent = this.store.get('agents', previous.agentId)!;
@@ -401,6 +405,32 @@ export class Service extends EventEmitter {
       : readFileChunk(join(this.config.dataDir, 'runs', run.id), file, offset));
   }
 
+  background(task: BackgroundTask, occurrenceId: string, attempt: number, input: string): Run {
+    const sourceId = `task:${occurrenceId}:${attempt}`;
+    const existing = this.store.all('runs').find(r => r.sourceId === sourceId);
+    if (existing) return existing;
+    return this.store.transaction(() => {
+      const agent: Agent = {id: id(), channelId: task.channelId, projectId: task.projectId, backend: 'codex',
+        name: `codex-task-${id().slice(0, 12)}`, storageIdentity: storageIdentity('codex', this.config),
+        state: 'ready', settings: {...task.settings}, permissionMode: task.permissionMode, createdAt: Date.now()};
+      this.store.put('agents', agent);
+      return this.enqueue({sourceId, userId: task.userId, channelId: task.channelId, bindingId: task.bindingId,
+        projectId: task.projectId, cwd: this.project(task.projectId).path, agentId: agent.id, kind: 'agent',
+        taskId: task.id, occurrenceId, parentRunId: task.parentRunId, input, settings: {...task.settings},
+        permissionMode: task.permissionMode, deliverFiles: true, deliveryMode: 'silent'});
+    });
+  }
+
+  notice(task: BackgroundTask, sourceId: string, output: string, now = Date.now()): Run {
+    const existing = this.store.all('runs').find(r => r.sourceId === sourceId);
+    if (existing) return existing;
+    const run: Run = {id: id(), sourceId, number: this.store.next(`run:${task.channelId}`), userId: task.userId,
+      channelId: task.channelId, bindingId: task.bindingId, projectId: task.projectId, cwd: this.project(task.projectId).path,
+      agentId: task.parentAgentId, kind: 'agent', input: '', output, taskId: task.id, deliveryMode: 'final',
+      state: 'succeeded', holdsSlot: false, generation: id(), createdAt: now, finishedAt: now};
+    this.saveRun(run); return run;
+  }
+
   private enqueue(fields: PreparedInput): Run {
     const run = this.store.transaction(() => {
       const existing = this.store.all('runs').find(r => r.sourceId === fields.sourceId);
@@ -416,7 +446,7 @@ export class Service extends EventEmitter {
   saveRun(run: Run): void {
     this.store.transaction(() => {
       this.store.put('runs', run);
-      if (run.channelId) {
+      if (run.channelId && run.deliveryMode !== 'silent') {
         const box = this.store.get('outbox', run.id);
         this.store.put('outbox', {id: run.id, runId: run.id, channelId: run.channelId, state: box?.state === 'delivery_uncertain' ? 'delivery_uncertain' : 'pending', revision: (box?.revision ?? 0) + 1, sentRevision: box?.sentRevision ?? 0, messageIds: box?.messageIds ?? [], updatedAt: Date.now(), attemptedPart: box?.attemptedPart, completionMessageId: box?.completionMessageId, attemptedCompletion: box?.attemptedCompletion});
       }
@@ -549,6 +579,8 @@ export class Service extends EventEmitter {
     if (this.pumping || this.stopped) return;
     this.pumping = true;
     try {
+      await this.tasks.tick();
+      if (this.stopped) return;
       const runs = this.store.all('runs');
       const occupied = runs.filter(r => r.holdsSlot);
       for (const queued of runs.filter(r => r.state === 'queued')) {
@@ -710,6 +742,7 @@ export class Service extends EventEmitter {
       runs: this.store.all('runs').filter(r => !channelId || r.channelId === channelId).slice(-30),
       deliveryErrors: this.store.all('outbox').filter(o => o.error && (!channelId || o.channelId === channelId)).map(o => ({runId: o.runId, error: o.error})),
       uncertainDeliveries: this.store.all('outbox').filter(o => o.state === 'delivery_uncertain' && (!channelId || o.channelId === channelId)),
+      tasks: this.store.all('tasks').filter(t => (!channelId || t.channelId === channelId) && t.state !== 'deleted'),
       hosts: [{id: this.deviceName, deviceId: this.hosts.owner, role: this.config.role ?? 'gateway'}, ...(!this.config.discord.enabled ? this.store.all('hosts') : [])],
     };
   }
@@ -720,7 +753,10 @@ export class Service extends EventEmitter {
     await this.commands.drain();
     for (const run of this.store.all('runs').filter(r => r.holdsSlot && this.handles.has(r.id))) {
       const handle = this.handles.get(run.id)!;
-      if (handle.detach) handle.detach(); else this.cancel({runId: run.id});
+      if (handle.detach) handle.detach(); else {
+        if (run.taskId) this.saveRun({...run, stopReason: 'shutdown'});
+        this.cancel({runId: run.id});
+      }
     }
     await Promise.allSettled([...this.launches.values()]);
     await Promise.allSettled([...this.adapters.values()].map(a => a.close()));

@@ -10,7 +10,7 @@ import { appendLog } from './log.js';
 import { SessionBusyError } from '../core/errors.js';
 import { extractFileRequests, fileInstructions, snapshotFile } from '../core/files.js';
 
-interface Start {type: 'start'; run: Run; backend?: Backend; config: WorkerConfig}
+interface Start {type: 'start'; run: Run; backend?: Backend; config: WorkerConfig; taskBridge?: RunContext['taskBridge']}
 const directory = process.argv[3]!;
 const controller = new AbortController();
 const answers = new Map<string, ReturnType<typeof deferred<string>>>();
@@ -62,6 +62,7 @@ async function execute(message: Start): Promise<void> {
   let outputTruncated = false;
   let agentResult: Extract<AgentEvent, {type: 'done'}> | undefined;
   const context: RunContext = {
+    taskBridge: message.taskBridge,
     instructions: message.run.deliverFiles ? fileInstructions : undefined,
     cwd: message.run.cwd, sessionId: message.run.nativeSessionId, input: message.run.input, requestId: message.run.id, settings: message.run.settings, permissionMode: message.run.permissionMode, nativeCommand: message.run.nativeCommand, signal: controller.signal,
     emit: event => {

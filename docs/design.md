@@ -1,6 +1,6 @@
 # CodeOrbit 完整设计方案
 
-版本 v1 · 2026 年 12 月 1 日（多设备独立网关）
+版本 v2 · 2026 年 12 月 3 日（多设备独立网关与持久化后台任务）
 
 CodeOrbit 在用户电脑上运行，将 Discord 项目频道连接到本机的 Codex、OpenCode、Claude Code 和 shell。一个频道绑定一个项目目录，一个目录可以开启多个独立 agent 会话，包括多个同类型 agent。用户通过普通消息、完整实例名、Discord 回复和 `/switch` 选择对话对象，结果持续返回原频道。
 
@@ -548,3 +548,7 @@ macOS 生成用户 LaunchAgent，Linux 生成 systemd 用户 unit，均运行前
 接管手动后台进程前检查活动/排队任务、管理操作和未完成投递，确认空闲后通过本机 API 正常关闭。应用健康接口返回 PID 及受管服务 ID，避免把旧手动进程误认为已经完成服务切换。卸载保留业务状态。长路径 Unix socket 使用当前用户独占的 0700 临时目录与规范化数据目录摘要，socket 本身仍为 0600。
 
 GitHub CI 在 Linux、macOS 和两条 Node 版本线上执行同一套测试及真实服务生命周期 smoke。在线 Discord/模型测试需要显式授权，不使用 CI secrets。发布检查扫描 git 索引中的实际文件内容，并拒绝私有文件、已知凭据格式和本机配置中的真实值。
+
+## 后台任务扩展
+
+实现及语义见 [后台任务和定时计划](tasks.md)。本次新增 tasks/occurrences 表，数据库升级到 schema 4；上文 schema 3 的描述针对旧 SSH worker 迁移格式。

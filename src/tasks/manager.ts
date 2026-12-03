@@ -11,6 +11,9 @@ const fields = {
   timezone: z.string().default('Asia/Shanghai'), leadMinutes: z.number().int().min(0).max(180).default(0),
   timeoutMinutes: z.number().int().min(1).max(240).default(60), retries: z.number().int().min(0).max(2).default(0),
   permission: permissionModeSchema.optional(),
+  presentation: z.literal('report').optional(),
+  forum: z.object({channelId: z.string().min(1), titleTemplate: z.string().trim().min(1).max(80).default('{date} · 每日导读'),
+    archiveAfterDays: z.number().int().min(1).max(365).default(7)}).strict().nullable().optional(),
 };
 export const taskSchema = z.object(fields).strict();
 const editSchema = taskSchema.partial();
@@ -24,6 +27,12 @@ export function cronTime(cron: string, timezone: string, now: number, direction:
 export class TaskManager {
   constructor(private service: Service) {}
   private get store() { return this.service.store; }
+  private forum(channelId: string, options: z.infer<typeof taskSchema>['forum']): BackgroundTask['forum'] {
+    if (!options) return undefined;
+    const source = this.service.binding(channelId), target = this.service.binding(options.channelId);
+    if (source.guildId !== target.guildId || source.projectId !== target.projectId) throw new Error('论坛必须绑定到同一服务器、同一项目。');
+    return {...options, bindingId: target.id};
+  }
 
   list(channelId: string): BackgroundTask[] { return this.store.all('tasks').filter(t => t.channelId === channelId && t.state !== 'deleted'); }
   get(taskId: string, channelId: string): BackgroundTask {
@@ -52,6 +61,7 @@ export class TaskManager {
       bindingId: binding.id, projectId: binding.projectId, parentAgentId: agent.id, parentRunId,
       permissionMode, settings: {...agent.settings}, cron: options.cron, timezone: options.timezone,
       leadMinutes: options.cron ? options.leadMinutes : 0, timeoutMinutes: options.timeoutMinutes, retries: options.retries,
+      presentation: options.presentation, forum: this.forum(channelId, options.forum),
       state: 'active', nextAt: options.cron ? cronTime(options.cron, options.timezone, now) : now, createdAt: now};
     return this.store.put('tasks', task);
   }
@@ -60,13 +70,17 @@ export class TaskManager {
     const current = this.get(taskId, channelId);
     if (current.state === 'deleted') throw new Error('任务已经删除。');
     if (current.bindingId !== this.service.binding(channelId).id) throw new Error('频道绑定已变化，请创建新计划。');
-    const patch = editSchema.parse(raw);
-    const merged = taskSchema.parse({name: current.name, prompt: current.prompt, cron: current.cron, timezone: current.timezone,
+    // Zod applies nested defaults even inside partial/optional fields. An edit
+    // must change only explicitly provided keys, preserving schedule settings.
+    const parsed = editSchema.parse(raw);
+    const patch = Object.fromEntries(Object.entries(parsed).filter(([key]) => Object.hasOwn(raw as object, key))) as Partial<z.infer<typeof taskSchema>>;
+    const merged = taskSchema.parse({name: current.name, prompt: current.prompt, cron: current.cron, timezone: current.timezone, presentation: current.presentation,
       leadMinutes: current.leadMinutes, timeoutMinutes: current.timeoutMinutes, retries: current.retries, permission: current.permissionMode, ...patch});
     if (merged.cron && merged.permission === 'approval') throw new Error('定时任务不能等待人工审批。');
-    const nextAt = merged.cron ? cronTime(merged.cron, merged.timezone, now) : undefined;
+    const nextAt = 'cron' in patch || 'timezone' in patch ? merged.cron ? cronTime(merged.cron, merged.timezone, now) : undefined : current.nextAt;
     return this.store.put('tasks', {...current, name: merged.name, prompt: merged.prompt, cron: merged.cron, timezone: merged.timezone,
-      leadMinutes: merged.leadMinutes, timeoutMinutes: merged.timeoutMinutes, retries: merged.retries, permissionMode: merged.permission!, nextAt});
+      leadMinutes: merged.leadMinutes, timeoutMinutes: merged.timeoutMinutes, retries: merged.retries, permissionMode: merged.permission!, nextAt,
+      presentation: merged.presentation, forum: 'forum' in patch ? this.forum(channelId, patch.forum) : current.forum});
   }
 
   control(taskId: string, channelId: string, action: 'pause' | 'resume' | 'delete' | 'cancel', now = Date.now()) {
@@ -109,6 +123,8 @@ export class TaskManager {
     const localDate = new Intl.DateTimeFormat('en-CA', {timeZone: task.timezone, year: 'numeric', month: '2-digit', day: '2-digit'}).format(occurrence.scheduledAt);
     const run = this.service.background(task, occurrence.id, occurrence.attempts.length,
       `${task.prompt}\n\n[CodeOrbit 后台任务上下文]\n任务：${task.name}\n目标日期：${localDate}（${task.timezone}）\n计划投递时间：${new Date(occurrence.scheduledAt).toISOString()}\n本轮独立执行，结果由 CodeOrbit 自动投递。请在最终回复中提供完成的结果，并按附件说明交付文件。不要自行创建定时器或再次派生后台任务。`);
+    this.service.saveRun({...run, presentation: task.presentation, forum: task.forum ? {...task.forum,
+      title: task.forum.titleTemplate.replaceAll('{date}', localDate).replaceAll('{name}', task.name).slice(0, 100)} : undefined});
     return this.store.put('occurrences', {...occurrence, state: 'running', attempts: [...occurrence.attempts, run.id], retryAt: undefined});
   }
 

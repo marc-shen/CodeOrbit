@@ -47,6 +47,7 @@ export function splitText(text: string, limit = 1750): string[] {
 }
 
 export function messagePrefix(run: Run, agent: Agent | undefined, part: number): string {
+  if (run.presentation === 'report') return `-# ${singleLine(run.forum?.title ?? '报告', 100)} · 第 ${part + 1} 页`;
   const name = (agent?.name ?? (run.kind === 'file' ? 'file' : 'shell')).replaceAll('`', '');
   return `[${name} · #${run.number}${run.hostId && run.hostId !== 'local' ? ' · ' + run.hostId : ''}${part ? ` · 片段 ${part + 1}` : ''}]`;
 }
@@ -69,12 +70,24 @@ export function formatRun(run: Run, agent?: Agent, permissions: Permission[] = [
   const original = body;
   body = run.kind === 'shell' ? '```text\n' + body.replaceAll('```', '``\u200b`') + '\n```' : discordMarkdown(body);
   let attachment: Buffer | undefined;
-  if (body.length > 12000) {
+  if (body.length > 12000 && run.presentation !== 'report') {
     attachment = Buffer.from(original);
     // Keep the beginning so an arbitrary cut cannot begin inside an old fence.
     body = splitText(body, 2500)[0]! + '\n\n完整文本见附件。';
   }
   if (!original.trim()) body = finishedStates.has(run.state) ? (run.files?.length ? '文件已准备，附件见下方。' : '本轮没有文本输出。') : run.state === 'queued' ? '已收到，等待执行。' : run.state === 'waiting_permission' ? '请使用下方按钮确认后继续。' : '已开始处理，结果会持续更新在这里。';
+  if (run.presentation === 'report') {
+    // Start each paper on a new message; keep whole paragraphs together where
+    // possible, while retaining all text and Discord's 2,000-character limit.
+    const parts: string[] = [];
+    let page = '';
+    for (const block of body.split(/\n\n+/)) {
+      if (page && (page.length + block.length + 2 > 1750 || /^#{2,3} /.test(block) && !/^## [^\n]+$/.test(page))) { parts.push(...splitText(page, 1750)); page = ''; }
+      page += (page ? '\n\n' : '') + block;
+    }
+    if (page) parts.push(...splitText(page, 1750));
+    return {parts: parts.map((p, i) => `${messagePrefix(run, agent, i)}\n${p}`)};
+  }
   const detail = [
     `-# 目录：${inline(run.cwd, 240)}`,
     run.kind === 'agent' ? `-# 模型：${inline(run.observedSettings?.model ?? run.settings?.model ?? '后端默认', 100)}${run.observedSettings?.effort ?? run.settings?.effort ? ' · ' + inline(run.observedSettings?.effort ?? run.settings?.effort ?? '', 40) : ''}` : undefined,

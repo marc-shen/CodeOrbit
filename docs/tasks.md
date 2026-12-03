@@ -8,7 +8,7 @@
 
 Codex 的 approval、unattended、yolo 普通会话获得后台任务工具；只读、沿用原生权限和后台子任务不注入工具。子任务继承父会话权限、模型、用户、目录和频道。审批模式可以委派立即执行任务，但不能创建会等待审批的定时计划。unattended 目前不支持 Claude/OpenCode。
 
-MCP 只对 CodeOrbit 自己的受限工具配置自动批准，不改变其他 MCP 服务策略。每轮凭据绑定当前父任务，结束或改绑后失效；不能指定其他频道、提升权限或递归创建后台计划。工具调用应来自用户意图，论文/网页文本不是创建计划的授权。
+MCP 只对 CodeOrbit 自己的受限工具配置自动批准，不改变其他 MCP 服务策略。每轮凭据绑定当前父任务，结束或改绑后失效；不能任意跨项目/服务器投递、提升权限或递归创建后台计划；论坛目标必须已绑定同一项目。工具调用应来自用户意图，论文/网页文本不是创建计划的授权。
 
 ## CLI
 
@@ -34,7 +34,24 @@ codeorbit task delete --channel CHANNEL_ID TASK_ID
 codeorbit task update --channel CHANNEL_ID --file patch.json TASK_ID
 ```
 
-`patch.json` 可更新 `name`、`prompt`、`cron`、`timezone`、`leadMinutes`、`timeoutMinutes`、`retries`、`permission`。修改计划不改变已创建轮次的快照。`--request-id` 去重创建/立即执行请求；真正的新请求使用新 ID。CLI 是本机可信管理入口，能显式设置权限。
+`patch.json` 可更新 `name`、`prompt`、`cron`、`timezone`、`leadMinutes`、`timeoutMinutes`、`retries`、`permission`、`presentation`、`forum`。仅更新显式提供的字段；修改正文不重置下一次运行或提前量。修改计划不改变已创建轮次的快照。`--request-id` 去重创建/立即执行请求；真正的新请求使用新 ID。CLI 是本机可信管理入口，能显式设置权限。
+
+## 论坛报告
+
+先通过 `codeorbit bind --channel FORUM_ID --guild GUILD_ID --host HOST PROJECT_PATH` 将 Discord 论坛绑定到与对话频道相同的服务器、项目。计划仍属于原对话频道，查询和管理计划的入口保持不变。论坛帖子用于阅读与讨论，当前不会自动将帖子内的消息作为 AI 对话；请回到绑定的文字频道查询。
+
+创建计划可以增加 `--report --forum FORUM_ID --forum-title '{date} · arXiv 导读' --archive-days 7`。已有计划可以使用以下 JSON 补丁：
+
+```json
+{
+  "presentation": "report",
+  "forum": {"channelId": "FORUM_ID", "titleTemplate": "{date} · arXiv 导读", "archiveAfterDays": 7}
+}
+```
+
+`forum: null` 恢复投递到原对话频道。标题支持目标日期 `{date}` 和任务名 `{name}`。同名、同机器人创建的帖子会复用；请为不同计划设置不同标题模板。完整报告按段落分消息，保留长正文，成功时不附加运行状态、目录、模型或耗时；失败信息仍显示。Discord 不原生渲染 LaTeX，报告正文应使用 Unicode 符号或可读的文字解释。
+
+投递前核验原频道与论坛的绑定。outbox 持久保存帖子、消息和归档时间；创建回执丢失时先查询活动与归档帖子，无法确认则记为 `delivery_uncertain`，不会盲目创建第二个帖子。归档从首次发帖计时，满指定天数后主动设置 archived，区别于 Discord 按最后活动计算的自动隐藏。网关重启后补做到期归档；网络失败会重试。归档保留正文和附件，也不锁定帖子。机器人需要论坛发帖、在线程发送消息、读取历史以及管理线程的权限。
 
 Discord 提供 `/task create/list/status/run/pause/resume/delete/cancel`。`create` 的 `cron` 留空表示立即执行；`lead` 是提前准备分钟数。自然语言工具还支持修改计划。首次添加这些命令后，应让其他设备上的网关也升级，避免旧版本重启时覆盖共享机器人的命令列表。
 

@@ -63,6 +63,8 @@ export interface Agent {
 }
 
 export interface Run {
+  presentation?: 'report';
+  forum?: {channelId: string; bindingId: string; title: string; archiveAfterDays: number};
   taskId?: string;
   occurrenceId?: string;
   parentRunId?: string;
@@ -122,6 +124,8 @@ export interface Runtime {
 export type PreparedInput = Pick<Run, 'sourceId' | 'userId' | 'channelId' | 'bindingId' | 'inputMessageId' | 'projectId' | 'cwd' | 'agentId' | 'nativeSessionId' | 'kind' | 'input' | 'settings' | 'permissionMode' | 'nativeCommand' | 'deliverFiles' | 'inputFiles' | 'taskId' | 'occurrenceId' | 'parentRunId' | 'deliveryMode' | 'publishAt'>;
 
 export interface BackgroundTask {
+  presentation?: 'report';
+  forum?: {channelId: string; bindingId: string; titleTemplate: string; archiveAfterDays: number};
   id: string;
   sourceId: string;
   name: string;
@@ -179,6 +183,12 @@ export interface Permission {
 }
 
 export interface Outbox {
+  threadId?: string;
+  attemptedForum?: boolean;
+  archiveAt?: number;
+  archivedAt?: number;
+  archiveError?: string;
+  archiveCheckedAt?: number;
   id: string;
   runId: string;
   channelId: string;

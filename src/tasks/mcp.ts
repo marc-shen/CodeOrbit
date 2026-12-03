@@ -10,6 +10,10 @@ const properties = {
   timezone: {type: 'string', description: 'IANA 时区，默认 Asia/Shanghai'},
   leadMinutes: {type: 'integer', minimum: 0, maximum: 180, description: '提前准备分钟数；0 表示到点开始'},
   timeoutMinutes: {type: 'integer', minimum: 1, maximum: 240}, retries: {type: 'integer', minimum: 0, maximum: 2},
+  presentation: {type: 'string', enum: ['report'], description: '完整报告排版；成功时不附加运行状态或耗时'},
+  forum: {type: ['object', 'null'], description: '用户明确要求时投递到同服务器、同项目已绑定的论坛；null 恢复原频道',
+    properties: {channelId: {type: 'string'}, titleTemplate: {type: 'string', description: '标题，可使用 {date} 和 {name}'},
+      archiveAfterDays: {type: 'integer', minimum: 1, maximum: 365}}, required: ['channelId'], additionalProperties: false},
 };
 const tool = (name: string, description: string, props: object, required: string[] = []) => ({name, description, inputSchema: {type: 'object', properties: props, required, additionalProperties: false}});
 const {cron, ...immediate} = properties;

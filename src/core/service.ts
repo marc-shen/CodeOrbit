@@ -426,7 +426,7 @@ export class Service extends EventEmitter {
     if (existing) return existing;
     const run: Run = {id: id(), sourceId, number: this.store.next(`run:${task.channelId}`), userId: task.userId,
       channelId: task.channelId, bindingId: task.bindingId, projectId: task.projectId, cwd: this.project(task.projectId).path,
-      agentId: task.parentAgentId, kind: 'agent', input: '', output, taskId: task.id, deliveryMode: 'final',
+      agentId: task.parentAgentId, kind: 'agent', input: '', output, taskId: task.id, deliveryMode: 'final', presentation: task.presentation,
       state: 'succeeded', holdsSlot: false, generation: id(), createdAt: now, finishedAt: now};
     this.saveRun(run); return run;
   }
@@ -448,7 +448,7 @@ export class Service extends EventEmitter {
       this.store.put('runs', run);
       if (run.channelId && run.deliveryMode !== 'silent') {
         const box = this.store.get('outbox', run.id);
-        this.store.put('outbox', {id: run.id, runId: run.id, channelId: run.channelId, state: box?.state === 'delivery_uncertain' ? 'delivery_uncertain' : 'pending', revision: (box?.revision ?? 0) + 1, sentRevision: box?.sentRevision ?? 0, messageIds: box?.messageIds ?? [], updatedAt: Date.now(), attemptedPart: box?.attemptedPart, completionMessageId: box?.completionMessageId, attemptedCompletion: box?.attemptedCompletion});
+        this.store.put('outbox', {...box, id: run.id, runId: run.id, channelId: run.channelId, state: box?.state === 'delivery_uncertain' ? 'delivery_uncertain' : 'pending', revision: (box?.revision ?? 0) + 1, sentRevision: box?.sentRevision ?? 0, messageIds: box?.messageIds ?? [], updatedAt: Date.now(), attemptedPart: box?.attemptedPart, completionMessageId: box?.completionMessageId, attemptedCompletion: box?.attemptedCompletion});
       }
     });
     this.emit('run', run);
@@ -515,7 +515,7 @@ export class Service extends EventEmitter {
   retryDelivery(runId: string, channelId?: string): void {
     const run = this.getRun(runId, channelId);
     const box = this.store.get('outbox', run.id);
-    if (box) this.store.put('outbox', {...box, state: 'pending', attemptedPart: undefined, attemptedCompletion: undefined, updatedAt: 0});
+    if (box) this.store.put('outbox', {...box, state: 'pending', attemptedPart: undefined, attemptedCompletion: undefined, attemptedForum: undefined, updatedAt: 0});
   }
 
   private event(runId: string, generation: string, event: AgentEvent): void {

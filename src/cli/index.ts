@@ -114,10 +114,13 @@ taskProgram.command('create').requiredOption('--channel <id>').requiredOption('-
   .option('--cron <expression>', '五字段 cron：结果发布时间').option('--timezone <zone>', 'IANA 时区', 'Asia/Shanghai')
   .option('--lead-minutes <minutes>', '提前准备时间', '0').option('--timeout-minutes <minutes>', '含排队的最长执行时间', '60')
   .option('--retries <count>', '失败重试次数，默认不自动重复执行', '0').option('--permission <mode>')
+  .option('--report', '完整报告，不附加成功状态和耗时').option('--forum <id>', '已绑定同项目的论坛频道')
+  .option('--forum-title <template>', '论坛标题，支持 {date}、{name}', '{date} · 每日导读').option('--archive-days <days>', '发帖后归档天数', '7')
   .action(async o => {
     if (Boolean(o.prompt) === Boolean(o.promptFile)) throw new Error('请选择 --prompt 或 --prompt-file。');
     print(await rpc('task.create', {channel: o.channel, task: {name: o.name, prompt: o.promptFile ? readFileSync(o.promptFile, 'utf8') : o.prompt,
-      cron: o.cron, timezone: o.timezone, leadMinutes: Number(o.leadMinutes), timeoutMinutes: Number(o.timeoutMinutes), retries: Number(o.retries), permission: o.permission}}));
+      cron: o.cron, timezone: o.timezone, leadMinutes: Number(o.leadMinutes), timeoutMinutes: Number(o.timeoutMinutes), retries: Number(o.retries), permission: o.permission,
+      presentation: o.report ? 'report' : undefined, forum: o.forum ? {channelId: o.forum, titleTemplate: o.forumTitle, archiveAfterDays: Number(o.archiveDays)} : undefined}}));
   });
 taskProgram.command('list').requiredOption('--channel <id>').action(async o => print(await rpc('task.list', o)));
 taskProgram.command('status').requiredOption('--channel <id>').argument('<task>').action(async (task, o) => print(await rpc('task.status', {...o, task})));

@@ -58,10 +58,13 @@ export class CodexAdapter implements Adapter {
     return undefined;
   }
 
-  private settings(settings?: ModelSettings, mode?: PermissionMode): Record<string, unknown> {
+  private settings(settings?: ModelSettings, mode?: PermissionMode, bridge?: RunContext['taskBridge']): Record<string, unknown> {
     const config = {...this.config.config};
     // Explicit per-instance policy wins over the bridge's legacy defaults.
     if (mode) for (const key of Object.keys(config)) if (/^(default_permissions|permissions|approval_policy|sandbox_mode|sandbox_workspace_write)(\.|$)/.test(key)) delete config[key];
+    if (mode === 'unattended') config['sandbox_workspace_write.network_access'] = true;
+    config['mcp_servers.codeorbit_tasks'] = bridge ? {command: process.execPath, args: [bridge.script], default_tools_approval_mode: 'approve',
+      env: {CODEORBIT_TASK_DATA: bridge.dataDir, CODEORBIT_TASK_RUN: bridge.runId, CODEORBIT_TASK_TOKEN: bridge.token}, enabled: true} : {command: process.execPath, args: [], enabled: false};
     return {...config, ...(settings?.model ? {model: settings.model} : {}), ...(settings?.effort ? {model_reasoning_effort: settings.effort} : {})};
   }
 
@@ -79,10 +82,10 @@ export class CodexAdapter implements Adapter {
     }
   }
 
-  private async loadThread(rpc: RpcClient, cwd: string, id: string, settings?: ModelSettings, mode?: PermissionMode): Promise<{thread: Thread; model?: string; reasoningEffort?: string; approvalPolicy?: string; sandbox?: {type: string; networkAccess?: boolean}}> {
+  private async loadThread(rpc: RpcClient, cwd: string, id: string, settings?: ModelSettings, mode?: PermissionMode, bridge?: RunContext['taskBridge']): Promise<{thread: Thread; model?: string; reasoningEffort?: string; approvalPolicy?: string; sandbox?: {type: string; networkAccess?: boolean}}> {
     const {thread} = await rpc.request<{thread: Thread}>('thread/read', {threadId: id, includeTurns: false});
     if (thread.cwd !== cwd) throw new Error(`会话目录为 ${thread.cwd}，请绑定该目录。`);
-    try { return await rpc.request('thread/resume', {threadId: id, cwd, config: this.settings(settings, mode), ...(mode ? {approvalPolicy: codexPolicy(mode).approvalPolicy, sandbox: codexPolicy(mode).sandbox} : {}), excludeTurns: true}); }
+    try { return await rpc.request('thread/resume', {threadId: id, cwd, config: this.settings(settings, mode, bridge), ...(mode ? {approvalPolicy: codexPolicy(mode).approvalPolicy, sandbox: codexPolicy(mode).sandbox} : {}), excludeTurns: true}); }
     catch (error) { if (hasActiveWriter(error)) throw new SessionBusyError('codex', id); throw error; }
   }
 
@@ -137,7 +140,7 @@ export class CodexAdapter implements Adapter {
   async run(context: RunContext): Promise<void> {
     const rpc = await this.client();
     if (context.signal.aborted) { context.emit({type: 'done', status: 'cancelled'}); return; }
-    const loaded = context.sessionId ? await this.loadThread(rpc, context.cwd, context.sessionId, context.settings, context.permissionMode) : await rpc.request<{thread: Thread; model?: string; reasoningEffort?: string; approvalPolicy?: string; sandbox?: {type: string; networkAccess?: boolean}}>('thread/start', {cwd: context.cwd, config: this.settings(context.settings, context.permissionMode), ...(context.permissionMode ? {approvalPolicy: codexPolicy(context.permissionMode).approvalPolicy, sandbox: codexPolicy(context.permissionMode).sandbox} : {})});
+    const loaded = context.sessionId ? await this.loadThread(rpc, context.cwd, context.sessionId, context.settings, context.permissionMode, context.taskBridge) : await rpc.request<{thread: Thread; model?: string; reasoningEffort?: string; approvalPolicy?: string; sandbox?: {type: string; networkAccess?: boolean}}>('thread/start', {cwd: context.cwd, config: this.settings(context.settings, context.permissionMode, context.taskBridge), ...(context.permissionMode ? {approvalPolicy: codexPolicy(context.permissionMode).approvalPolicy, sandbox: codexPolicy(context.permissionMode).sandbox} : {})});
     if (context.permissionMode) {
       const policy = codexPolicy(context.permissionMode);
       if (loaded.approvalPolicy !== policy.approvalPolicy || loaded.sandbox?.type !== policy.sandboxPolicy.type || (context.permissionMode === 'read-only' && loaded.sandbox.networkAccess !== false)) throw new Error('Codex 未应用所选权限；任务未提交，请检查原生版本或管理员策略。');
@@ -151,6 +154,8 @@ export class CodexAdapter implements Adapter {
     // A fast turn can finish before turn/start's response arrives.
     let turnId: string | undefined;
     const streamed = new Set<string>();
+    const reportDeltas = new Map<string, string>();
+    const reportMessages = new Map<string, {text: string; phase?: string | null}>();
     const interrupt = (): void => {
       if (turnId) void rpc.request('turn/interrupt', {threadId: sessionId, turnId}).catch(error => completion.reject(error));
     };
@@ -170,11 +175,15 @@ export class CodexAdapter implements Adapter {
       if (turnId && p.turnId && p.turnId !== turnId) return;
       if (message.method === 'item/agentMessage/delta') {
         streamed.add(String(p.itemId));
-        context.emit({type: 'text', text: String(p.delta ?? '')});
+        if (context.finalOnly) reportDeltas.set(String(p.itemId), (reportDeltas.get(String(p.itemId)) ?? '') + String(p.delta ?? ''));
+        else context.emit({type: 'text', text: String(p.delta ?? '')});
       }
       if (message.method === 'item/completed') {
-        const item = p.item as {id: string; type: string; text?: string; command?: string};
-        if (item.type === 'agentMessage' && !streamed.has(item.id) && item.text) context.emit({type: 'text', text: item.text + '\n'});
+        const item = p.item as {id: string; type: string; text?: string; command?: string; phase?: string | null};
+        if (item.type === 'agentMessage') {
+          if (context.finalOnly) reportMessages.set(item.id, {text: item.text ?? reportDeltas.get(item.id) ?? '', phase: item.phase});
+          else if (!streamed.has(item.id) && item.text) context.emit({type: 'text', text: item.text + '\n'});
+        }
         if (item.type === 'commandExecution') context.emit({type: 'tool', text: item.command ?? '命令执行完成'});
       }
       if (message.method === 'turn/completed' && (!turnId || (p.turn as Turn).id === turnId)) completion.resolve(p.turn as Turn);
@@ -202,6 +211,16 @@ export class CodexAdapter implements Adapter {
       if (turnId) context.emit({type: 'started', id: turnId});
       if (context.signal.aborted) interrupt();
       const result = await completion.promise;
+      if (context.finalOnly && !command) {
+        const messages = [...reportMessages.values()];
+        const final = messages.filter(m => m.phase === 'final_answer');
+        // Older servers/models may omit phase; use the last complete message,
+        // never concatenate preparatory commentary into the delivered report.
+        const text = final.length ? final.map(m => m.text).join('\n\n')
+          : messages.filter(m => !m.phase).at(-1)?.text ?? (!messages.length ? [...reportDeltas.values()].at(-1) : undefined);
+        if (result.status === 'completed' && !text?.trim()) throw new Error('报告任务没有返回最终正文。');
+        if (text) context.emit({type: 'text', text, replace: true});
+      }
       if (command?.name === 'compact' && result.status === 'completed') context.emit({type: 'text', text: '原生上下文压缩已完成。'});
       context.emit({type: 'done', status: result.status === 'completed' ? 'succeeded' : result.status === 'interrupted' ? 'cancelled' : 'failed', error: result.error?.message});
     } finally {
@@ -216,7 +235,7 @@ export class CodexAdapter implements Adapter {
     const name = message.method ?? '';
     try {
       if (name.endsWith('/requestApproval')) {
-        const answer = context.permissionMode === 'read-only' ? 'deny' : context.permissionMode === 'yolo' ? 'allow' : await context.permission(String(message.id), String(p.command ?? p.reason ?? JSON.stringify(p.permissions ?? p)), [{id: 'allow', label: '允许本次'}, {id: 'deny', label: '拒绝'}]);
+        const answer = context.permissionMode === 'read-only' || context.permissionMode === 'unattended' ? 'deny' : context.permissionMode === 'yolo' ? 'allow' : await context.permission(String(message.id), String(p.command ?? p.reason ?? JSON.stringify(p.permissions ?? p)), [{id: 'allow', label: '允许本次'}, {id: 'deny', label: '拒绝'}]);
         const result = name === 'item/permissions/requestApproval'
           ? {permissions: answer === 'allow' ? p.permissions : {}, scope: 'turn'}
           : {decision: answer === 'allow' ? 'accept' : 'decline'};

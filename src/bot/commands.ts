@@ -8,8 +8,22 @@ export const commands = [
     .addSubcommand(c => c.setName('unbind').setDescription('解除当前频道绑定'))
     .addSubcommand(c => c.setName('concurrency').setDescription('设置当前目录的任务并发').addStringOption(o => o.setName('mode').setDescription('执行方式').setRequired(true).addChoices({name: '串行', value: 'serial'}, {name: '并行', value: 'parallel'}))),
   new SlashCommandBuilder().setName('host').setDescription('查看当前频道绑定的设备'),
+  new SlashCommandBuilder().setName('task').setDescription('后台任务与定时计划（Codex）')
+    .addSubcommand(c => c.setName('create').setDescription('新建后台任务或定时计划')
+      .addStringOption(o => o.setName('name').setDescription('名称').setRequired(true))
+      .addStringOption(o => o.setName('prompt').setDescription('执行说明').setRequired(true))
+      .addStringOption(o => o.setName('cron').setDescription('五字段 cron，结果发布时间；留空立即执行'))
+      .addStringOption(o => o.setName('timezone').setDescription('IANA 时区，默认 Asia/Shanghai'))
+      .addIntegerOption(o => o.setName('lead').setDescription('提前准备分钟数').setMinValue(0).setMaxValue(180)))
+    .addSubcommand(c => c.setName('list').setDescription('列出当前频道计划'))
+    .addSubcommand(c => c.setName('status').setDescription('查看执行与投递记录').addStringOption(o => o.setName('id').setDescription('任务 ID').setRequired(true)))
+    .addSubcommand(c => c.setName('run').setDescription('立即执行一次').addStringOption(o => o.setName('id').setDescription('任务 ID').setRequired(true)))
+    .addSubcommand(c => c.setName('pause').setDescription('暂停后续计划').addStringOption(o => o.setName('id').setDescription('任务 ID').setRequired(true)))
+    .addSubcommand(c => c.setName('resume').setDescription('恢复后续计划').addStringOption(o => o.setName('id').setDescription('任务 ID').setRequired(true)))
+    .addSubcommand(c => c.setName('delete').setDescription('删除后续计划，当前轮次保留').addStringOption(o => o.setName('id').setDescription('任务 ID').setRequired(true)))
+    .addSubcommand(c => c.setName('cancel').setDescription('取消当前执行，保留定时计划').addStringOption(o => o.setName('id').setDescription('任务 ID').setRequired(true))),
   new SlashCommandBuilder().setName('agent').setDescription('管理 agent 实例')
-    .addSubcommand(c => c.setName('start').setDescription('开启独立会话').addStringOption(o => o.setName('type').setDescription('工具类型').setRequired(true).addChoices(...types)).addStringOption(o => o.setName('name').setDescription('实例名字，例如 实现').setMaxLength(70)).addStringOption(o => o.setName('permission').setDescription('实例权限，默认只读').addChoices({name: 'YOLO · 全部权限', value: 'yolo'}, {name: '审批 · 按需授权', value: 'approval'}, {name: '只读 · 不允许修改', value: 'read-only'})))
+    .addSubcommand(c => c.setName('start').setDescription('开启独立会话').addStringOption(o => o.setName('type').setDescription('工具类型').setRequired(true).addChoices(...types)).addStringOption(o => o.setName('name').setDescription('实例名字，例如 实现').setMaxLength(70)).addStringOption(o => o.setName('permission').setDescription('实例权限，默认只读').addChoices({name: 'YOLO · 全部权限', value: 'yolo'}, {name: '审批 · 按需授权', value: 'approval'}, {name: '只读 · 不允许修改', value: 'read-only'}, {name: '自动 · 工作区写入和联网（Codex）', value: 'unattended'})))
     .addSubcommand(c => c.setName('list').setDescription('查看当前项目中的实例'))
     .addSubcommand(c => c.setName('commands').setDescription('列出可执行的原生命令').addStringOption(o => o.setName('agent').setDescription('实例，留空为默认').setAutocomplete(true)))
     .addSubcommand(c => c.setName('command').setDescription('在指定实例中执行原生命令').addStringOption(o => o.setName('name').setDescription('命令名，例如 compact；用 commands 查看完整列表').setRequired(true).setAutocomplete(true)).addStringOption(o => o.setName('arguments').setDescription('原生命令参数')).addStringOption(o => o.setName('agent').setDescription('实例，留空为默认').setAutocomplete(true))),
@@ -35,6 +49,7 @@ export const commands = [
 ].map(command => command.toJSON());
 
 export const helpText = [
+  '`/task create/list/status/run/pause/resume/delete/cancel` 管理后台任务；Codex 自动模式也支持自然语言委派。',
   '`/project bind host:studio path:...` 绑定指定设备上的项目，host 必填。',
   '所有设备直接连接 Discord；未绑定频道和非所属设备保持静默。',
   '`/host` 查看当前频道所属设备。',

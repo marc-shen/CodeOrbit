@@ -125,6 +125,7 @@ export class OpenCodeAdapter implements Adapter {
   }
 
   async run(context: RunContext): Promise<void> {
+    if (context.permissionMode === 'unattended') throw new Error('自动权限目前仅支持 Codex。');
     if (context.nativeCommand && !permittedCommand(context.permissionMode, 'opencode', context.nativeCommand.name)) throw new Error('只读模式仅支持 compact 原生命令。');
     const sessionId = context.sessionId ?? await this.create(context.cwd);
     await this.resume(context.cwd, sessionId);

@@ -6,6 +6,7 @@ import type { Agent, AgentEvent, Run, Runtime } from '../core/types.js';
 import { deferred, id } from '../core/util.js';
 import { processIdentity, signalGroup } from './process.js';
 import { appendLog } from './log.js';
+import { taskBridge } from '../tasks/capability.js';
 
 export interface ExecutionHandle {
   runtime: Runtime;
@@ -60,7 +61,7 @@ export class ProcessExecutor implements Executor {
     };
     return {
       runtime: {id: runtimeId, runId: run.id, pid: child.pid, identity, directory, state: 'active'},
-      begin: () => send({type: 'start', run, backend: agent?.backend, config: workerConfig(this.config)}),
+      begin: () => send({type: 'start', run, backend: agent?.backend, config: workerConfig(this.config), taskBridge: agent?.backend === 'codex' ? taskBridge(this.config.dataDir, run) : undefined}),
       cancel: () => {
         send({type: 'cancel'});
         cancelTimer ??= setTimeout(() => { if (child.pid && child.exitCode === null && !child.signalCode) signalGroup(child.pid, 'SIGKILL'); }, this.config.cancelGraceMs);

@@ -80,6 +80,12 @@ sudo loginctl enable-linger 用户名
 
 正常使用 `service start/stop/restart` 管理已安装的服务。尚未安装服务时，`start --daemon` 是手动后台方式；安装后，同一命令会转交系统服务启动，`stop` 正常退出也不会触发异常重启。两种方式共用同一状态目录锁，不会同时运行两个实例。[Apple launchd 文档](https://developer.apple.com/library/archive/documentation/MacOSX/Conceptual/BPSystemStartup/Chapters/CreatingLaunchdJobs.html) · [systemd 服务文档](https://www.freedesktop.org/software/systemd/man/latest/systemd.service.html)
 
+## 后台任务和定时计划
+
+Codex 会话可以用自然语言委派独立后台工作或创建定时计划。CodeOrbit 保存计划、创建新会话、处理重试，并在指定时间投递结果。新增 `permission:unattended` 提供工作区写入、联网和无交互审批；首版仅支持 Codex。
+
+使用 `/task` 或 `codeorbit task` 管理计划，完整参数、父子会话关系和恢复语义见 [后台任务文档](docs/tasks.md)。
+
 ## 在 Discord 使用
 
 按 `/` 选择命令，再填写 Discord 显示的参数输入框。

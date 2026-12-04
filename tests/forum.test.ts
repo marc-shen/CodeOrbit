@@ -53,6 +53,27 @@ test('lost forum create acknowledgement recovers after restart without a second 
   assert.equal(transport.posts, 1); assert.equal(f.store.get('outbox', f.run.id)!.state, 'sent');
 });
 
+test('repeated daily corrections replace the latest pages without leaving an older report tail', async t => {
+  const f = await setup(); t.after(() => f.close()); const transport = new ForumTransport();
+  const publisher = new Publisher(f.service, transport);
+  f.service.saveRun({...f.run, output: 'First short report'});
+  await f.service.tasks.tick(); await publisher.flush();
+  assert.equal(transport.messages.size, 1);
+  const second = f.service.tasks.runNow(f.task.id, 'source', 'second-correction');
+  const secondRun = f.service.getRun(second.attempts[0]!);
+  f.service.saveRun({...secondRun, state: 'succeeded', holdsSlot: false, output: 'Long corrected report. '.repeat(200)});
+  await f.service.tasks.tick(); await publisher.flush();
+  assert(transport.messages.size > 1);
+  const third = f.service.tasks.runNow(f.task.id, 'source', 'third-correction');
+  const thirdRun = f.service.getRun(third.attempts[0]!);
+  f.service.saveRun({...thirdRun, state: 'succeeded', holdsSlot: false, output: 'Final short report'});
+  await f.service.tasks.tick(); await publisher.flush();
+  assert.equal(transport.posts, 1);
+  assert.equal(transport.messages.size, 1);
+  assert.match(transport.messages.get('starter')!.content, /Final short report/);
+  assert.equal(f.store.get('outbox', thirdRun.id)!.messageIds.length, 1);
+});
+
 test('archive deadline survives restart, retries failures and respects destination ownership', async t => {
   const f = await setup(); t.after(() => f.close()); const transport = new ForumTransport(); await new Publisher(f.service, transport).flush();
   const expire = () => f.store.put('outbox', {...f.store.get('outbox', f.run.id)!, archiveAt: Date.now() - 1, archiveCheckedAt: 0});

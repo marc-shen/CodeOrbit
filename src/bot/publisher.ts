@@ -77,7 +77,9 @@ export class Publisher {
         if (!recovered) box = store.put('outbox', {...box, state: 'sending', attemptedForum: true});
         const post = recovered ?? await this.transport.createForum({content: formatRun(run, agent).parts[0]!, run,
           permissions: [], first: true, nonce: this.nonce(run.id, 0)});
-        const prior = store.all('outbox').find(b => b.threadId === post.threadId);
+        // A dated thread may have been updated several times. Reuse its latest
+        // page set so a shorter correction also removes the previous tail.
+        const prior = store.all('outbox').findLast(b => b.threadId === post.threadId && b.id !== box.id);
         box = store.put('outbox', {...box, threadId: post.threadId, messageIds: prior?.messageIds.length ? prior.messageIds : [post.messageId], attemptedForum: undefined,
           archiveAt: post.createdAt + run.forum.archiveAfterDays * 86400000, state: 'pending', error: undefined});
       }

@@ -54,7 +54,7 @@ test('Codex applies permission policy on start, resume and each turn, and cannot
     const sessionId = (events.find(e => e.type === 'session') as any).id;
     await adapter.close(); await adapter.run({...context, sessionId, requestId: id()}); await adapter.close();
     assert.equal(asked, permissionMode === 'approval' ? 2 : 0);
-    assert(events.some(e => e.type === 'text' && e.text === (permissionMode === 'read-only' ? 'decline' : 'accept')));
+    assert(events.some(e => e.type === 'text' && e.text === (permissionMode === 'read-only' || permissionMode === 'unattended' ? 'decline' : 'accept')));
     const requests = readFileSync(file + '.requests.jsonl', 'utf8').trim().split('\n').map(line => JSON.parse(line));
     const policy = codexPolicy(permissionMode);
     for (const req of requests.filter(r => ['thread/start', 'thread/resume', 'turn/start'].includes(r.method))) {
@@ -73,7 +73,7 @@ test('Codex refuses to submit a prompt if the native server ignores selected per
 });
 
 test('Claude overrides global permissions, limits readonly tools and denies unexpected tools without asking', async () => {
-  for (const permissionMode of permissionModes) {
+  for (const permissionMode of permissionModes.filter(m => m !== 'unattended')) {
     let captured: any, result: any, asked = 0;
     const sdk: any = {getSessionInfo: async () => undefined, query: ({options}: any) => {
       captured = options;
@@ -100,7 +100,7 @@ test('Claude overrides global permissions, limits readonly tools and denies unex
 
 test('OpenCode installs session policy before a prompt and handles unexpected approvals according to the selected mode', async t => {
   const f = fixture(); t.after(() => f.close());
-  for (const permissionMode of permissionModes) {
+  for (const permissionMode of permissionModes.filter(m => m !== 'unattended')) {
     let rules: unknown, prompted = false, pending = true, asked = 0, decision: string | undefined, waiter: ServerResponse | undefined;
     const session = {id: 's', location: {directory: f.path}, time: {updated: 1}, outcome: 'succeeded'};
     const server = createServer(async (req, res) => {
@@ -123,4 +123,15 @@ test('OpenCode installs session policy before a prompt and handles unexpected ap
     assert(prompted); assert.equal(decision, permissionMode === 'read-only' ? 'reject' : 'once'); assert.equal(asked, permissionMode === 'approval' ? 1 : 0);
     server.closeAllConnections(); server.close();
   }
+});
+
+test('unsupported backends reject unattended mode before starting a native session', async () => {
+  const f = fixture();
+  try {
+    await f.service.bind('c', 'g', f.path);
+    for (const backend of ['claude', 'opencode'] as const) await assert.rejects(f.service.startAgent('c', backend, undefined, undefined, id(), 'unattended'), /仅支持 Codex/);
+    const context: RunContext = {cwd: f.path, requestId: id(), input: 'test', permissionMode: 'unattended', signal: new AbortController().signal, emit: () => {}, permission: async () => 'allow'};
+    await assert.rejects(new ClaudeAdapter({command: 'unused', permissionMode: 'default'}, {} as any).run(context), /仅支持 Codex/);
+    await assert.rejects(new OpenCodeAdapter({command: 'unused', args: []}).run(context), /仅支持 Codex/);
+  } finally { await f.close(); }
 });

@@ -61,6 +61,7 @@ export class ClaudeAdapter implements Adapter {
   }
 
   async run(context: RunContext): Promise<void> {
+    if (context.permissionMode === 'unattended') throw new Error('自动权限目前仅支持 Codex。');
     if (context.signal.aborted) { context.emit({type: 'done', status: 'cancelled'}); return; }
     if (context.nativeCommand && !permittedCommand(context.permissionMode, 'claude', context.nativeCommand.name)) throw new Error('只读模式仅支持 compact 原生命令。');
     if (context.permissionMode === 'read-only' && !context.nativeCommand && /^\s*\//.test(context.input)) throw new Error('只读模式请通过 /agent command 执行受支持的内部命令。');

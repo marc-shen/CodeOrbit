@@ -6,6 +6,7 @@ import { id, errorMessage } from './core/util.js';
 import { nodeDispatch } from './hosts/node-api.js';
 import { SessionBusyError } from './core/errors.js';
 import { SubmissionRejectedError } from './hosts/protocol.js';
+import { authorizeTaskTool } from './tasks/capability.js';
 
 import { permissionModeSchema } from './core/permissions.js';
 import { socketPath, prepareSocketDirectory } from './core/socket.js';
@@ -13,10 +14,42 @@ export { socketPath } from './core/socket.js';
 
 const backend = z.enum(['codex', 'opencode', 'claude']);
 const envelope = z.object({id: z.string().min(1), action: z.string(), params: z.record(z.string(), z.unknown()).default({})});
-const readActions = new Set(['status', 'agents', 'sessions', 'run', 'permissions', 'model', 'usage', 'agent.commands', 'host.list', 'host.check']);
+const readActions = new Set(['status', 'agents', 'sessions', 'run', 'permissions', 'model', 'usage', 'agent.commands', 'host.list', 'host.check', 'task.list', 'task.status', 'task.tool']);
 
 export async function dispatch(service: Service, raw: unknown): Promise<unknown> {
   const request = envelope.parse(raw);
+  if (request.action === 'task.tool') {
+    const p = z.object({runId: z.string(), token: z.string(), tool: z.string(), arguments: z.record(z.string(), z.unknown()).default({})}).parse(request.params);
+    const parent = authorizeTaskTool(service, p.runId, p.token);
+    await service.requireChannel(parent.channelId!);
+    const args = p.arguments;
+    const taskId = () => z.string().min(1).parse(args.taskId);
+    if (p.tool === 'task_list') return service.tasks.list(parent.channelId!);
+    if (p.tool === 'task_status') return service.tasks.status(taskId(), parent.channelId!);
+    if (p.tool === 'task_submit' || p.tool === 'schedule_create') {
+      // Scope, identity and permissions come from the parent, never tool arguments.
+      if ('permission' in args || 'channel' in args || 'backend' in args) throw new Error('子任务不能覆盖父任务权限、频道或后端。');
+      if (p.tool === 'task_submit' && args.cron) throw new Error('定时任务请使用 schedule_create。');
+      if (p.tool === 'schedule_create' && !args.cron) throw new Error('需要提供 cron。');
+      return service.tasks.create(parent.channelId!, parent.userId, `tool:${parent.id}:${request.id}`, {...args, permission: parent.permissionMode}, parent.id);
+    }
+    const controls = {task_cancel: 'cancel', schedule_pause: 'pause', schedule_resume: 'resume', schedule_delete: 'delete'} as const;
+    if (p.tool in controls) {
+      const existing = service.tasks.get(taskId(), parent.channelId!);
+      if (existing.userId !== parent.userId && existing.userId !== 'local') throw new Error('只能管理本人创建的计划。');
+      if (p.tool === 'schedule_resume' && existing.permissionMode !== parent.permissionMode) throw new Error('不能恢复与父会话权限不同的计划。');
+      return service.tasks.control(existing.id, parent.channelId!, controls[p.tool as keyof typeof controls]);
+    }
+    if (p.tool === 'schedule_update') {
+      const existing = service.tasks.get(taskId(), parent.channelId!);
+      if (existing.userId !== parent.userId && existing.userId !== 'local') throw new Error('只能管理本人创建的计划。');
+      if (existing.permissionMode !== parent.permissionMode) throw new Error('不能修改与父会话权限不同的计划。');
+      const {taskId: _, ...patch} = args;
+      if ('permission' in patch) throw new Error('不能通过工具更改执行权限。');
+      return service.tasks.update(existing.id, parent.channelId!, patch);
+    }
+    throw new Error('未知后台任务工具。');
+  }
   if (request.action.startsWith('node.')) return nodeDispatch(service, request.action, request.params);
   const cached = service.store.get('receipts', request.id);
   if (cached && !readActions.has(request.action)) return cached.result;
@@ -26,6 +59,12 @@ export async function dispatch(service: Service, raw: unknown): Promise<unknown>
   if (typeof p.channel === 'string' && request.action !== 'bind') await service.requireChannel(p.channel);
   let result: unknown;
   switch (request.action) {
+    case 'task.create': result = service.tasks.create(str('channel'), 'local', `cli:${request.id}`, p.task); break;
+    case 'task.list': result = service.tasks.list(str('channel')); break;
+    case 'task.status': result = service.tasks.status(str('task'), str('channel')); break;
+    case 'task.update': result = service.tasks.update(str('task'), str('channel'), p.patch); break;
+    case 'task.run': result = service.tasks.runNow(str('task'), str('channel'), request.id); break;
+    case 'task.control': result = service.tasks.control(str('task'), str('channel'), z.enum(['pause', 'resume', 'delete', 'cancel']).parse(p.control)); break;
     case 'status': result = service.status(optional('channel')); break;
     case 'bind': {
       const host = str('host');

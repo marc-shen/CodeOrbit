@@ -30,7 +30,7 @@ export class DiscordRouting implements ChannelRouting {
   constructor(private service: Service, private client: Client) {}
   private async channel(channelId: string) {
     const channel = await this.client.channels.fetch(channelId, {force: true});
-    if (!channel || channel.type !== ChannelType.GuildText) throw new Error('项目绑定需要普通文字频道。');
+    if (!channel || (channel.type !== ChannelType.GuildText && channel.type !== ChannelType.GuildForum)) throw new Error('项目绑定需要文字频道或论坛频道。');
     return channel;
   }
   async owns(channelId: string, bindingId?: string, eventId?: string): Promise<boolean> {

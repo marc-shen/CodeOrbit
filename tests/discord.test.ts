@@ -124,9 +124,9 @@ test('Discord binding requires an explicit device and ignores commands naming an
   bot.client.emit(Events.InteractionCreate, replay); await sleep(30); assert.equal(response, undefined); assert.equal(f.store.all('bindings').length, count);
 });
 
-test('Discord exposes three permission choices and persists the selected mode in its creation response', async t => {
+test('Discord exposes permission choices including Codex unattended and persists the selected mode', async t => {
   const start: any = commands.find(c => c.name === 'agent')?.options?.find(c => c.name === 'start');
-  assert.deepEqual(start.options.find((o: any) => o.name === 'permission').choices.map((c: any) => c.value), ['yolo', 'approval', 'read-only']);
+  assert.deepEqual(start.options.find((o: any) => o.name === 'permission').choices.map((c: any) => c.value), ['yolo', 'approval', 'read-only', 'unattended']);
   const f = fixture(); t.after(() => f.close()); const bot = testBot(f); t.after(() => bot.close());
   await f.service.bind('channel', 'guild', f.path); let response: any;
   bot.client.emit(Events.InteractionCreate, {id: 'permissions', commandName: 'agent', guildId: 'guild', channelId: 'channel', user: {id: 'owner'}, isRepliable: () => true, isAutocomplete: () => false, isChatInputCommand: () => true,

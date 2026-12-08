@@ -49,6 +49,14 @@ lines.on('line', line => {
     const threadId = p.threadId, turnId = 'turn-' + p.clientUserMessageId, input = p.input[0].text;
     notice('turn/started', {threadId, turn: {id: turnId, status: 'inProgress'}});
     if (input === 'permission') { waiting = {threadId, turnId}; out({id: 'permission', method: 'item/commandExecution/requestApproval', params: {threadId, turnId, command: 'pwd'}}); }
+    else if (input === 'report-phases' || input === 'report-legacy' || input === 'report-commentary-only') {
+      const messages = [['progress', 'I will prepare the report.', 'commentary'], ...(input === 'report-commentary-only' ? [] : [['final', '# Report\n\nComplete body\n```codeorbit-file\n{"path":"report.md"}\n```', 'final_answer']])];
+      for (const [itemId, text, phase] of messages) {
+        notice('item/agentMessage/delta', {threadId, turnId, itemId, delta: text});
+        notice('item/completed', {threadId, turnId, item: {type: 'agentMessage', id: itemId, text, ...(input === 'report-legacy' ? {} : {phase})}});
+      }
+      finish(threadId, turnId);
+    }
     else if (input !== 'wait') {
       accountUsage(threadId, turnId);
       notice('item/agentMessage/delta', {threadId, turnId, itemId: 'a', delta: input.startsWith('file:') ? 'Ready\n```codeorbit-file\n' + JSON.stringify({path: input.slice(5)}) + '\n```' : 'fixture reply'});
